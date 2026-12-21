@@ -34,14 +34,19 @@ COLOR = {'still': (236, 233, 225), 'violin': (245, 173, 125), 'ukulele': (143, 2
 WORD = {'ji': 'ji_b', '唱': 'chang', '跳': 'tiao', 'rap': 'rap', '篮球': 'lanqiu', 'music': 'music'}
 
 # ---------------- timeline ----------------
+# The intro is on the song's beat grid: ji on beat 0, 唱 跳 rap 篮球 on beats
+# 2–5, "music" on beat 6, a one-beat break, and the song's downbeat on beat 8.
+BEAT = 60 / BPM
+B0 = 0.70
+def beat(b): return B0 + b * BEAT
 # (time, button pressed, view it is pressed on, view it reveals)
-CLICKS = [(0.70, 'ji', 'still', None), (1.45, '唱', 'still', 'violin'), (2.00, '跳', 'violin', 'ukulele'),
-          (2.55, 'rap', 'ukulele', 'guitar'), (3.10, '篮球', 'guitar', 'piano')]
+CLICKS = [(beat(0), 'ji', 'still', None), (beat(2), '唱', 'still', 'violin'), (beat(3), '跳', 'violin', 'ukulele'),
+          (beat(4), 'rap', 'ukulele', 'guitar'), (beat(5), '篮球', 'guitar', 'piano')]
 TRANS = .3
-LAST_SHRINK = 3.62          # after 篮球, the piano window joins the row
-MUSIC_AT = 3.95             # "music"
-GRID0, GRID_T = 4.0, .4     # thumbnails fly into the 2×2 grid
-T0 = 4.40                   # song downbeat
+LAST_SHRINK = beat(5.75)    # after 篮球, the piano window joins the row
+MUSIC_AT = beat(6)          # "music"
+GRID0, GRID_T = beat(6.3), .45   # thumbnails fly into the 2×2 grid
+T0 = beat(8)                # song downbeat
 TEND = T0 + BARS * BAR
 TOTAL = TEND + 2.7
 NFR = round(TOTAL * FPS)
@@ -53,10 +58,23 @@ for ct, _, on, reveal in CLICKS:
         LEAVE[on] = ct
 LEAVE['piano'] = LAST_SHRINK
 def bar_at(i, u=0): return T0 + i * BAR + u * E8
-# Words inside the song: 鸡 on the Am downbeats, one 唱跳rap篮球 fill into the chorus.
-SONG_WORDS = [(bar_at(0), 'ji', 1.21), (bar_at(4), 'ji', 1.21), (bar_at(11, 4), '唱', 0), (bar_at(11, 5), '跳', 0),
-              (bar_at(11, 6), 'rap', 0), (bar_at(11, 7), '篮球', 0), (bar_at(12), 'ji', 1.21), (bar_at(19), 'ji', 1.21)]
-INTRO_WORDS = [(ct, b, 0) for ct, b, _, _ in CLICKS] + [(MUSIC_AT, 'music', 0)]
+# Each word is tuned as a whole to the nearest tone of the chord under it
+# (speech medians measured by src/pitch_all.py; 跳 has no stable pitch).
+SPEECH = {'ji': 55.87, '唱': 50.67, 'rap': 48.06, '篮球': 45.79, 'music': 47.9}
+CHORD = {'Am': (9, 0, 4), 'G': (7, 11, 2)}
+def tune(word, chord):
+    m = SPEECH.get(word)
+    if m is None:
+        return 0
+    best = min((k for k in range(36, 72) if k % 12 in CHORD[chord]), key=lambda k: abs(k - m))
+    return float(np.clip(best - m, -1.6, 1.6))
+# Words inside the song: 鸡 on the Am downbeats; bar 12 (G) repeats the intro's
+# 唱 跳 rap 篮球 on its four beats and lands on 鸡 at the chorus.
+SONG_WORDS = [(bar_at(0), 'ji', 'Am'), (bar_at(4), 'ji', 'Am'), (bar_at(11, 0), '唱', 'G'), (bar_at(11, 2), '跳', 'G'),
+              (bar_at(11, 4), 'rap', 'G'), (bar_at(11, 6), '篮球', 'G'), (bar_at(12), 'ji', 'Am'), (bar_at(19), 'ji', 'Am')]
+INTRO_WORDS = [(ct, b, 'Am') for ct, b, _, _ in CLICKS] + [(MUSIC_AT, 'music', 'Am')]
+SONG_WORDS = [(t, w, tune(w, c)) for t, w, c in SONG_WORDS]
+INTRO_WORDS = [(t, w, tune(w, c)) for t, w, c in INTRO_WORDS]
 
 def ease(x): x = min(1, max(0, x)); return x * x * (3 - 2 * x)
 def lerp(a, b, k): return tuple(p + (q - p) * k for p, q in zip(a, b))
@@ -209,7 +227,7 @@ def frame(fi):
         f = pop_font(base * s)
         d.text((jx + 5, jy + 6), word, font=f, fill=(0, 0, 0, alpha // 2), anchor='mm')
         d.text((jx, jy), word, font=f, fill=(255, 214, 120, alpha), anchor='mm', stroke_width=6, stroke_fill=(40, 22, 8, alpha))
-    if t < 3.5:
+    if t < LAST_SHRINK:
         px, py = cursor_pos(t)
         k = .82 if any(0 <= t - c[0] < .12 for c in CLICKS) else 1
         d.polygon([(px + x * k, py + y * k) for x, y in CURSOR], fill=(255, 255, 255, 250), outline=(10, 10, 10, 255), width=3)
@@ -251,18 +269,71 @@ def clip(word, shift=0.0):
         _clips[key] = x
     return _clips[key]
 
+def note(t, d, v, k=None, s=None, f=0, tech=''):
+    n = {'d': d, 'v': v}
+    if k is not None: n['k'] = k
+    else: n.update(s=s, f=f)
+    return {'t': t, 'tech': tech, 'notes': [n]}
+
+def intro_bed():
+    """Each click starts its instrument quietly in A minor on the beat grid, so the
+    words count the song in; everything stops on beat 7 for a one-beat break."""
+    stop = beat(7)
+    def held(b): return round(stop - beat(b) - .05, 4)
+    bed = {v: [] for v in ORDER}
+    bed['piano'] += [note(beat(0), held(0), .38, k=45), note(beat(0), held(0), .26, k=57)]        # ji: low A
+    bed['violin'] += [note(beat(2), round(3 * BEAT, 4), .55, s=2), note(beat(5), held(5), .6, s=1)]  # 唱: A4 → E5
+    for b in (3, 4, 5, 6):                                                                     # 跳: Am on each beat
+        bed['ukulele'].append({'t': beat(b), 'tech': '', 'notes': [{'s': s, 'f': f, 'd': .42, 'v': .5 if b > 3 else .6}
+                                                                  for s, f in ((4, 2), (3, 0), (2, 0), (1, 0))]})
+    for b in (4, 4.5, 5, 5.5, 6, 6.5):                                                         # rap: A bass, E answer
+        bed['guitar'].append(note(beat(b), .24, .62, s=5) if b % 1 == 0 else note(beat(b), .22, .42, s=4, f=2))
+    for u in range(8):                                                                         # 篮球: dribble
+        bed['piano'].append(note(beat(5 + u / 4), .12, .55 if u % 2 == 0 else .38, k=45 if u % 2 == 0 else 57))
+    out = np.zeros((int(T0 * RATE) + RATE, 2))
+    for v in ORDER:
+        info = {'doc': {'duration': T0, 'capo': 0}, 'track': bed[v], 'tone': TRACK[v]['tone']}
+        part = sound.render(v, info=info, intro=0, seconds=len(out) / RATE)
+        out += part[:len(out)]
+    return out
+
+def room(x, seconds=.9, wet=.24, seed=7):
+    from scipy.signal import fftconvolve
+    rng = np.random.default_rng(seed)
+    n = int(RATE * seconds)
+    shape = (1 - np.arange(n) / n) ** 3.2
+    pre = int(.012 * RATE)
+    l = np.concatenate([np.zeros(pre), (2 * rng.random(n) - 1) * shape])
+    r = np.concatenate([np.zeros(pre + 40), (2 * rng.random(n) - 1) * shape])
+    l /= np.sqrt((l ** 2).sum()); r /= np.sqrt((r ** 2).sum())
+    return np.stack([x + fftconvolve(x, l)[:len(x)] * wet, x + fftconvolve(x, r)[:len(x)] * wet], 1)
+
 def soundtrack():
+    from scipy.signal import butter, sosfilt
     total = int(TOTAL * RATE)
     mix = np.zeros((total, 2))
     gains = {'violin': 1.0, 'ukulele': .78, 'guitar': .72, 'piano': .8}
     for v in ORDER:
         part = sound.render(v, info=TRACK[v], intro=T0, seconds=TOTAL)
         mix[:len(part)] += part[:total] * gains[v]
-    mix /= np.abs(mix).max() / .8
+    scale = np.abs(mix).max() / .8
+    mix /= scale
+    bed = intro_bed() / scale * .9
+    mix[:len(bed)] += bed[:total]
+    # Voices: high-passed, a little presence cut, the same kind of room as the instruments.
+    dry = np.zeros(total)
+    hp = butter(2, 110, 'highpass', fs=RATE, output='sos')
     for wt, word, shift in INTRO_WORDS + SONG_WORDS:
-        s = clip(word, shift) * (.62 if wt < T0 else .5)
-        i0 = int(wt * RATE)
-        mix[i0:i0 + len(s)] += s[:total - i0, None]
+        s = sosfilt(hp, clip(word, shift)) * (.6 if wt < T0 else .52)
+        i0 = max(0, int((wt - .015) * RATE))
+        dry[i0:i0 + len(s)] += s[:total - i0]
+    k = int(.03 * RATE)
+    voice = room(dry)
+    # Duck the instruments ~4 dB under each word so the word sits inside the mix.
+    env = np.convolve(np.abs(dry), np.ones(k) / k, 'same')
+    att = np.convolve(env > .02, np.ones(int(.12 * RATE)) / int(.12 * RATE), 'same')
+    mix *= (1 - .37 * np.clip(att, 0, 1))[:, None]
+    mix += voice
     fade = int(.6 * RATE)
     mix[-fade:] *= np.linspace(1, 0, fade)[:, None]
     mix /= np.abs(mix).max() / .89
@@ -278,6 +349,8 @@ def main():
         return
     wav = soundtrack()
     print('audio', wav, flush=True)
+    if os.environ.get('NEST_AUDIO'):
+        return
     silent = WORK / 'silent.mp4'
     enc = subprocess.Popen([str(FF), '-nostdin', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', 'pipe:0',
                             '-vf', 'scale=out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium',
