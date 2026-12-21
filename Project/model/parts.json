@@ -1,0 +1,1450 @@
+{
+ "back": {
+  "group": "01 Resonator",
+  "material": "rosewood"
+ },
+ "backTrim": {
+  "group": "01 Resonator",
+  "material": "binding"
+ },
+ "ribs": {
+  "group": "01 Resonator",
+  "material": "rosewood"
+ },
+ "innerBack": {
+  "group": "01 Resonator",
+  "material": "inside"
+ },
+ "endBlock": {
+  "group": "01 Resonator",
+  "material": "mahogany"
+ },
+ "neckBlock": {
+  "group": "01 Resonator",
+  "material": "mahogany"
+ },
+ "backBrace0": {
+  "group": "01 Resonator",
+  "material": "mahogany"
+ },
+ "backBrace1": {
+  "group": "01 Resonator",
+  "material": "mahogany"
+ },
+ "backBrace2": {
+  "group": "01 Resonator",
+  "material": "mahogany"
+ },
+ "backBrace3": {
+  "group": "01 Resonator",
+  "material": "mahogany"
+ },
+ "backBrace4": {
+  "group": "01 Resonator",
+  "material": "mahogany"
+ },
+ "xBrace0": {
+  "group": "01 Resonator",
+  "material": "spruce"
+ },
+ "xBrace1": {
+  "group": "01 Resonator",
+  "material": "spruce"
+ },
+ "rimBand": {
+  "group": "02 Soundboard",
+  "material": "nut"
+ },
+ "outerDark": {
+  "group": "02 Soundboard",
+  "material": "black"
+ },
+ "outerPinstripe": {
+  "group": "02 Soundboard",
+  "material": "binding"
+ },
+ "innerDark": {
+  "group": "02 Soundboard",
+  "material": "veneer"
+ },
+ "soundboard": {
+  "group": "02 Soundboard",
+  "material": "cedar"
+ },
+ "seam": {
+  "group": "02 Soundboard",
+  "material": "binding"
+ },
+ "rosette0": {
+  "group": "03 Marquetry",
+  "material": "black"
+ },
+ "rosette1": {
+  "group": "03 Marquetry",
+  "material": "binding"
+ },
+ "rosette2": {
+  "group": "03 Marquetry",
+  "material": "veneer"
+ },
+ "rosette3": {
+  "group": "03 Marquetry",
+  "material": "veneer"
+ },
+ "rosette4": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "rosette5": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "rosette6": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "rosette7": {
+  "group": "03 Marquetry",
+  "material": "veneer"
+ },
+ "rosette8": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "rosette9": {
+  "group": "03 Marquetry",
+  "material": "black"
+ },
+ "tile0": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray0": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile1": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile2": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot2": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile3": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile4": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray4": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile5": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile6": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot6": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile7": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile8": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray8": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile9": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile10": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot10": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile11": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile12": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray12": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile13": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile14": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot14": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile15": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile16": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray16": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile17": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile18": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot18": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile19": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile20": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray20": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile21": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile22": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot22": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile23": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile24": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray24": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile25": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile26": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot26": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile27": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile28": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray28": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile29": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile30": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot30": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile31": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile32": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray32": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile33": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile34": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot34": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile35": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile36": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray36": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile37": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile38": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot38": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile39": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile40": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray40": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile41": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile42": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot42": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile43": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile44": {
+  "group": "03 Marquetry",
+  "material": "pearl"
+ },
+ "ray44": {
+  "group": "03 Marquetry",
+  "material": "ebony"
+ },
+ "tile45": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tile46": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "tideDot46": {
+  "group": "03 Marquetry",
+  "material": "gold"
+ },
+ "tile47": {
+  "group": "03 Marquetry",
+  "material": "ocean"
+ },
+ "pickguard": {
+  "group": "03 Marquetry",
+  "material": "veneer"
+ },
+ "bridge": {
+  "group": "04 Bridge",
+  "material": "ebony"
+ },
+ "bridgeSaddle": {
+  "group": "04 Bridge",
+  "material": "nut"
+ },
+ "pinSleeve1": {
+  "group": "04 Bridge",
+  "material": "nut"
+ },
+ "pinDome1": {
+  "group": "04 Bridge",
+  "material": "black"
+ },
+ "pinPearl1": {
+  "group": "04 Bridge",
+  "material": "pearl"
+ },
+ "pinSleeve2": {
+  "group": "04 Bridge",
+  "material": "nut"
+ },
+ "pinDome2": {
+  "group": "04 Bridge",
+  "material": "black"
+ },
+ "pinPearl2": {
+  "group": "04 Bridge",
+  "material": "pearl"
+ },
+ "pinSleeve3": {
+  "group": "04 Bridge",
+  "material": "nut"
+ },
+ "pinDome3": {
+  "group": "04 Bridge",
+  "material": "black"
+ },
+ "pinPearl3": {
+  "group": "04 Bridge",
+  "material": "pearl"
+ },
+ "pinSleeve4": {
+  "group": "04 Bridge",
+  "material": "nut"
+ },
+ "pinDome4": {
+  "group": "04 Bridge",
+  "material": "black"
+ },
+ "pinPearl4": {
+  "group": "04 Bridge",
+  "material": "pearl"
+ },
+ "pinSleeve5": {
+  "group": "04 Bridge",
+  "material": "nut"
+ },
+ "pinDome5": {
+  "group": "04 Bridge",
+  "material": "black"
+ },
+ "pinPearl5": {
+  "group": "04 Bridge",
+  "material": "pearl"
+ },
+ "pinSleeve6": {
+  "group": "04 Bridge",
+  "material": "nut"
+ },
+ "pinDome6": {
+  "group": "04 Bridge",
+  "material": "black"
+ },
+ "pinPearl6": {
+  "group": "04 Bridge",
+  "material": "pearl"
+ },
+ "endCap0": {
+  "group": "04 Bridge",
+  "material": "pearl"
+ },
+ "endCap1": {
+  "group": "04 Bridge",
+  "material": "pearl"
+ },
+ "strapButton": {
+  "group": "04 Bridge",
+  "material": "gold"
+ },
+ "neck": {
+  "group": "05 Neck",
+  "material": "mahogany"
+ },
+ "heelBadge": {
+  "group": "05 Neck",
+  "material": "veneer"
+ },
+ "heel": {
+  "group": "05 Neck",
+  "material": "black"
+ },
+ "trim": {
+  "group": "05 Neck",
+  "material": "binding"
+ },
+ "board": {
+  "group": "05 Neck",
+  "material": "ebony"
+ },
+ "purfling0": {
+  "group": "05 Neck",
+  "material": "binding"
+ },
+ "sideLine0": {
+  "group": "05 Neck",
+  "material": "veneer"
+ },
+ "purfling1": {
+  "group": "05 Neck",
+  "material": "binding"
+ },
+ "sideLine1": {
+  "group": "05 Neck",
+  "material": "veneer"
+ },
+ "head": {
+  "group": "06 Headstock",
+  "material": "mahogany"
+ },
+ "crown": {
+  "group": "06 Headstock",
+  "material": "binding"
+ },
+ "headtop": {
+  "group": "06 Headstock",
+  "material": "veneer"
+ },
+ "crest": {
+  "group": "06 Headstock",
+  "material": "pearl"
+ },
+ "crestwake": {
+  "group": "06 Headstock",
+  "material": "gold"
+ },
+ "crestecho": {
+  "group": "06 Headstock",
+  "material": "pearl"
+ },
+ "rail0": {
+  "group": "06 Headstock",
+  "material": "gold"
+ },
+ "rail1": {
+  "group": "06 Headstock",
+  "material": "gold"
+ },
+ "sunSep": {
+  "group": "06 Headstock",
+  "material": "pearl"
+ },
+ "sunLast": {
+  "group": "06 Headstock",
+  "material": "gold"
+ },
+ "cover": {
+  "group": "06 Headstock",
+  "material": "black"
+ },
+ "coverScrew0": {
+  "group": "06 Headstock",
+  "material": "gold"
+ },
+ "coverScrew1": {
+  "group": "06 Headstock",
+  "material": "gold"
+ },
+ "coverScrew2": {
+  "group": "06 Headstock",
+  "material": "gold"
+ },
+ "nutBar": {
+  "group": "06 Headstock",
+  "material": "nut"
+ },
+ "fret1": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret2": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret3": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "moon3a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "moon3a0wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon3a0echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo3a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot3a0": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "marker3": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "fret4": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret5": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "moon5a0": {
+  "group": "07 Fretwork",
+  "material": "binding"
+ },
+ "moon5a0wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon5a0echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo5a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot5a0": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "marker5": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "fret6": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret7": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "moon7a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "moon7a0wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon7a0echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo7a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot7a0": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "marker7": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "fret8": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret9": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "moon9a0": {
+  "group": "07 Fretwork",
+  "material": "binding"
+ },
+ "moon9a0wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon9a0echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo9a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot9a0": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "marker9": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "fret10": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret11": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret12": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "moon12a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "moon12a0wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon12a0echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo12a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot12a0": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon12a1": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "moon12a1wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon12a1echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo12a1": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot12a1": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "marker12": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "fret13": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret14": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret15": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "moon15a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "moon15a0wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon15a0echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo15a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot15a0": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "marker15": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "fret16": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret17": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "moon17a0": {
+  "group": "07 Fretwork",
+  "material": "binding"
+ },
+ "moon17a0wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon17a0echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo17a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot17a0": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "marker17": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "fret18": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret19": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "moon19a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "moon19a0wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon19a0echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo19a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot19a0": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "marker19": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "fret20": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "fret21": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "moon21a0": {
+  "group": "07 Fretwork",
+  "material": "binding"
+ },
+ "moon21a0wake": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "moon21a0echo": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "halo21a0": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "dot21a0": {
+  "group": "07 Fretwork",
+  "material": "gold"
+ },
+ "marker21": {
+  "group": "07 Fretwork",
+  "material": "pearl"
+ },
+ "fret22": {
+  "group": "07 Fretwork",
+  "material": "silver"
+ },
+ "washer1": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "base1": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "inset1": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "ring1": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "collar1": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "cap1": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "screw1": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "gearDisk1": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "coverDisk1": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "gearCap1": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "bolt1": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "peg1": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "retainer1": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "spacer1": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "tuner1": {
+  "group": "08 Tuning machines",
+  "material": "veneer"
+ },
+ "tunerBand1": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "pegHead1": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "washer2": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "base2": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "inset2": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "ring2": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "collar2": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "cap2": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "screw2": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "gearDisk2": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "coverDisk2": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "gearCap2": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "bolt2": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "peg2": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "retainer2": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "spacer2": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "tuner2": {
+  "group": "08 Tuning machines",
+  "material": "veneer"
+ },
+ "tunerBand2": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "pegHead2": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "washer3": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "base3": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "inset3": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "ring3": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "collar3": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "cap3": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "screw3": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "gearDisk3": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "coverDisk3": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "gearCap3": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "bolt3": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "peg3": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "retainer3": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "spacer3": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "tuner3": {
+  "group": "08 Tuning machines",
+  "material": "veneer"
+ },
+ "tunerBand3": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "pegHead3": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "washer4": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "base4": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "inset4": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "ring4": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "collar4": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "cap4": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "screw4": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "gearDisk4": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "coverDisk4": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "gearCap4": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "bolt4": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "peg4": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "retainer4": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "spacer4": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "tuner4": {
+  "group": "08 Tuning machines",
+  "material": "veneer"
+ },
+ "tunerBand4": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "pegHead4": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "washer5": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "base5": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "inset5": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "ring5": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "collar5": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "cap5": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "screw5": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "gearDisk5": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "coverDisk5": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "gearCap5": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "bolt5": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "peg5": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "retainer5": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "spacer5": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "tuner5": {
+  "group": "08 Tuning machines",
+  "material": "veneer"
+ },
+ "tunerBand5": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "pegHead5": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "washer6": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "base6": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "inset6": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "ring6": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "collar6": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "cap6": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "screw6": {
+  "group": "08 Tuning machines",
+  "material": "silver"
+ },
+ "gearDisk6": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "coverDisk6": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "gearCap6": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "bolt6": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "peg6": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "retainer6": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "spacer6": {
+  "group": "08 Tuning machines",
+  "material": "black"
+ },
+ "tuner6": {
+  "group": "08 Tuning machines",
+  "material": "veneer"
+ },
+ "tunerBand6": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "pegHead6": {
+  "group": "08 Tuning machines",
+  "material": "gold"
+ },
+ "string1": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "tail1": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "lead1": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "coil1turn0": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "coil1turn1": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "string2": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "tail2": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "lead2": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "coil2turn0": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "coil2turn1": {
+  "group": "09 Strings",
+  "material": "steel"
+ },
+ "string3": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "tail3": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "lead3": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "coil3turn0": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "coil3turn1": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "string4": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "tail4": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "lead4": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "coil4turn0": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "coil4turn1": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "string5": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "tail5": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "lead5": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "coil5turn0": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "coil5turn1": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "string6": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "tail6": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "lead6": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "coil6turn0": {
+  "group": "09 Strings",
+  "material": "bronze"
+ },
+ "coil6turn1": {
+  "group": "09 Strings",
+  "material": "bronze"
+ }
+}

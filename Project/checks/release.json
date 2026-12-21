@@ -1,0 +1,78 @@
+{
+  "exports": {
+    "strum": {
+      "pitches": 390,
+      "events": 89,
+      "measures": 17
+    },
+    "finger": {
+      "pitches": 213,
+      "events": 175,
+      "measures": 17
+    },
+    "lead": {
+      "pitches": 147,
+      "events": 147,
+      "measures": 17
+    },
+    "evening": {
+      "pitches": 241,
+      "events": 184,
+      "measures": 24
+    },
+    "flow": [
+      "score.json",
+      "original.mp3"
+    ],
+    "offline": [
+      "score.json",
+      "original.mp3",
+      "guitar.mp3",
+      "backing.mp3"
+    ]
+  },
+  "model": {
+    "nodes": 362,
+    "uniqueMeshTriangles": 79536,
+    "instancedTriangles": 120340
+  },
+  "sha256": {
+    "Film/弦境 · 从建模到跟弹.mp4": "7d1961b48329d33239f719bad1443bcabf18373433e1d09e5d287231870f87bc",
+    "Film/弦境 · 封面.jpg": "25b2aa5666c5fa7ba78169aa18eb1987e2fd1d1830367b6d159cbb241b7ae94c",
+    "Project/model/midnight.sculta": "b9b65ad827a68fa66047b5747fad7781c8f0683bea01b8e0f0d12c6d9e659921",
+    "弦境便携版/FretFlow/bin/ffmpeg.exe": "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07",
+    "弦境便携版/FretFlow/engine/analyze.py": "b5a28307bb4e587f44a8d59625f8fc472b066b101fc4f0c3623e1b8d9a069f05",
+    "弦境便携版/FretFlow/models/guitar.onnx": "7ce55792e2231c93fbf92de95f5fd5b3a5e6c89f7db690dfd693e8f1dce56869",
+    "弦境便携版/FretFlow/models/notes.onnx": "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
+    "弦境便携版/FretFlow/runtime/msvcp140.dll": "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9",
+    "弦境便携版/FretFlow/runtime/msvcp140_1.dll": "bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d",
+    "弦境便携版/FretFlow/runtime/python.exe": "4d6f5f81a4bca11191c4c7c6b43632694d0a4ce74e068619d8fdc161d469859a",
+    "弦境便携版/FretFlow/web/assets/midnight.glb": "ad31ba1ada96539afeccef927b65e15170da4bc05247b3761a0e45248c0494aa",
+    "弦境便携版/FretFlow/web/audio.js": "1afc5e69a4290a9defb353de4da4124ffdf2eb7653f129f2439b39c1095ab40a",
+    "弦境便携版/FretFlow/web/ballad.js": "49763c9773ff03685b75f1753bf60d1559c426818042ac47ab8e0897bd92ff65",
+    "弦境便携版/FretFlow/web/cover.js": "a90f2a806eb25641f77bc84ed2e4b9cf1692079ea2aa9c744d708c8b92a54e6e",
+    "弦境便携版/FretFlow/web/demo.js": "ae544a30db7cc83bd5a6b51e27ba00aaf182c8b48d81a4482f7216e956bab42c",
+    "弦境便携版/FretFlow/web/export.js": "48361312db4352905d03e3eaa7b627180ed35a863f49623b7ebbc5b1ea7d6f22",
+    "弦境便携版/FretFlow/web/icons.js": "5c967363bc9a55bd06dbaf9d4890994a468427d5ae3d48c559132aeee296c982",
+    "弦境便携版/FretFlow/web/index.html": "661be58fce8818cc0cc335fe18bc9f6839a6ee58bb8a99fee49b377393c4aad7",
+    "弦境便携版/FretFlow/web/instrument.js": "f1f5df2212f9a8d3f9a0db27af415784bee61cd70c872263c43a4794c7a4cbd7",
+    "弦境便携版/FretFlow/web/music.js": "f64048304c5683546e5c9485253f2f83e2d8a803da7fb7bd71bccb703c457d8f",
+    "弦境便携版/FretFlow/web/neck.js": "f911ce77b0963a53aeeb42c454ea2bd24a46ee549ee65ee17fb2a6f0a6c29f1a",
+    "弦境便携版/FretFlow/web/startup.js": "b1abbee9842efd58121d74ddc13112b7081a066e21343f06ed96eedde883f822",
+    "弦境便携版/FretFlow/web/studio.js": "e34c650a01c6c7a1b23ce7464ab88b8dc764cac3cea23407f6b86bc426dcee84",
+    "弦境便携版/FretFlow/web/style.css": "ad75508fa8a2020f8d2e39aaad5ba5e72664c649533e9e1417452c96750caad4",
+    "弦境便携版/FretFlow/web/tab.js": "32246cfeba5eed38f098ff970cd983585e978ccf23d61bab618d6972a3772bbf",
+    "弦境便携版/FretFlow/WebView2/msedgewebview2.exe": "79df5a7b98f96cffed636cbf088d0b7bbe02c643bafc94d5f839e5e0a9781f8e",
+    "弦境便携版/使用说明.txt": "0eadf6bc08d16a47dddf9b6c8b08053c66cc13e80079cfb012d6631d80750b23",
+    "弦境便携版/启动弦境.exe": "fd37fb0fc6da82539b44275b247419edc04f7bfe65b677b23b52a7c32295bb62",
+    "弦境便携版/练习素材/01 晚风来信.mp3": "3931c64c7b5a72d83c64af8833c6255e0e13802d8e359f157b990b053684bb16",
+    "弦境便携版/练习素材/02 木窗边的雨.mp3": "ce00e88e42064e6375fbafa0622bfb90744abc1c54c5f05d682c3a03c79b2e8c",
+    "弦境便携版/练习素材/03 沿着海岸.mp3": "0defee7c939f54db4d60befa1344fdd9280b6a87d2851f63aea6b9b964636ddb",
+    "弦境便携版/练习素材/04 我不难过 · 副歌指弹练习版.mp3": "1b09a8fb9295e12a40ed53aa61321eecb3dd39d683fa209c1e79ea2bbf895409",
+    "弦境便携版/练习素材/打印谱/我不难过 · 单音.pdf": "84e6efdaf3ea876b995914c870ccb830286bebe8715327bbf3959522d8a223af",
+    "弦境便携版/练习素材/打印谱/我不难过 · 弹唱.pdf": "121cb715554597bf043019f88d0730fe8895e27158b4aa625a08d49ddc7a2607",
+    "弦境便携版/练习素材/打印谱/我不难过 · 指弹.pdf": "16c2062c44195938dc0824ee5b7d5ff5e3118c401dcc593fd98bac03eb134f98",
+    "弦境便携版/练习素材/打印谱/晚风来信 · 指弹.pdf": "e747610c41cbff6aba7e5256c84f68708762991da43095188400989ba9028c50",
+    "弦境便携版/练习素材/木吉他片段.mp4": "a05cdd4ee2934926a6df003afecec8380b2a553cd34fc88e0e627f64b1947a60"
+  }
+}

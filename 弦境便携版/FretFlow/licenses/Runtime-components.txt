@@ -1,0 +1,16 @@
+﻿弦境 FretFlow 1.0  ·  随附的 Windows 运行组件
+
+Microsoft Edge WebView2 Runtime (Fixed Version) x64 159.0.4402.70
+Copyright Microsoft Corporation.
+https://developer.microsoft.com/microsoft-edge/webview2/
+随附位置为 FretFlow\WebView2。该目录为微软固定版运行时的完整内容，含其第三方说明文件。
+原始 Microsoft.WebView2.FixedVersionRuntime.159.0.4402.70.x64.cab 的 SHA-256
+59237e92e5e739212ee8c319d4fe6ef589be83ebf6b488dbaad7f0c9d58140eb
+
+Microsoft Visual C++ Redistributable x64 14.44.35211
+Copyright Microsoft Corporation.
+https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist
+随附位置为 FretFlow\runtime，供 Python、NumPy 和 ONNX Runtime 加载。
+
+WebView2 SDK 的许可与声明在同目录 WebView2-LICENSE.txt 和 WebView2-NOTICE.txt 中。
+Python 许可见 FretFlow\runtime\LICENSE.txt。NumPy 和 ONNX Runtime 的相关许可与声明位于各自的安装目录。

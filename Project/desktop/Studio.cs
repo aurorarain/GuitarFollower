@@ -1,0 +1,489 @@
+using System;
+using System.Linq;
+using System.IO;
+using System.IO.Compression;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Diagnostics;
+using System.Globalization;
+using System.Collections.Generic;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using System.Runtime.InteropServices;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using System.Reflection;
+[assembly:AssemblyTitle("弦境 FretFlow")]
+[assembly:AssemblyProduct("弦境 · 木吉他练习室")]
+[assembly:AssemblyDescription("本机音视频扒谱、编配与跟练")]
+[assembly:AssemblyVersion("1.0.0.0")]
+
+static class FretFlow {
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr mode);
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static void Run(string[] args) {
+        CoreWebView2Environment.SetLoaderDllFolderPath(Launch.Assets);
+        try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch {}
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new Studio(args));
+    }
+}
+
+sealed class Studio : Form {
+    const string Host = "studio.fretflow.local";
+    const string LibraryHost = "audio.fretflow.local";
+    static readonly string Root=Launch.Assets;
+    static readonly string[] Assets={"score.json","original.mp3","guitar.mp3","backing.mp3"};
+    static readonly UTF8Encoding Utf8=new UTF8Encoding(false);
+    readonly WebView2 view=new WebView2();
+    readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=33554432};
+    readonly string home,library;
+    CoreWebView2 core;
+    Process task;
+    string picked, activeDir;
+    bool fullscreen, closing, cancelled, started;
+    FormWindowState normalState;
+    Rectangle normalBounds;
+    bool qa=false;
+    string shots="";
+    string[] argv;
+    int edge=5;
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+    [DllImport("kernel32.dll")] static extern IntPtr CreateJobObject(IntPtr a,string b);
+    [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job,int info,IntPtr data,uint size);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr obj);
+    IntPtr job=IntPtr.Zero;
+    void SetJob(Process process) {
+        // Win64 JOBOBJECT_EXTENDED_LIMIT_INFORMATION, kill the decoder with its worker.
+        job=CreateJobObject(IntPtr.Zero,null);
+        var p=Marshal.AllocHGlobal(144);
+        try {
+            for(int i=0;i<144;i+=4)Marshal.WriteInt32(p,i,0);
+            Marshal.WriteInt32(p,16,0x2000);
+            if(!SetInformationJobObject(job,9,p,144)||!AssignProcessToJobObject(job,process.Handle)){
+                CloseHandle(job);job=IntPtr.Zero;
+            }
+        } finally {Marshal.FreeHGlobal(p);}
+    }
+    void StopWorker() {
+        if(job!=IntPtr.Zero){CloseHandle(job);job=IntPtr.Zero;}
+        try {if(task!=null&&!task.HasExited) task.Kill();} catch {}
+    }
+    public Studio(string[] args) {
+        argv=args;
+        home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FretFlow");
+        Text="弦境  ·  FretFlow";
+        BackColor=Color.FromArgb(17,19,22);
+        FormBorderStyle=FormBorderStyle.None;
+        MinimumSize=new Size(870,590);
+        var area=Screen.PrimaryScreen.WorkingArea;
+        StartPosition=FormStartPosition.CenterScreen;
+        ClientSize=new Size(Math.Min(1600,(int)(area.Width*.94)),Math.Min(1010,(int)(area.Height*.92)));
+        WindowState=FormWindowState.Maximized;
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+#if QA
+        qa=true; shots=Path.GetFullPath(args[0]);
+        Directory.CreateDirectory(shots);
+        home=Path.Combine(shots,"sandbox");
+        WindowState=FormWindowState.Normal;
+        ShowInTaskbar=false;
+        StartPosition=FormStartPosition.Manual;
+        Location=new Point(-10000,-10000);
+        ClientSize=new Size(int.Parse(args[1]),int.Parse(args[2]));
+#endif
+        library=Path.Combine(home,"Library");
+        Directory.CreateDirectory(library);
+        view.DefaultBackgroundColor=BackColor;
+        view.Dock=DockStyle.Fill;
+        Controls.Add(view);
+        Load+=async delegate {
+            if(!qa){
+                try{
+                    double scale=GetDpiForWindow(Handle)/96.0;
+                    MinimumSize=new Size(Math.Min(area.Width,(int)(865*scale)),Math.Min(area.Height,(int)(558*scale)));
+                }catch{}
+            }
+            await Initialize();
+        };
+    }
+    protected override CreateParams CreateParams {
+        get {var cp=base.CreateParams; cp.Style|=0x00020000|0x00010000|0x00080000;return cp;}
+    }
+    protected override void WndProc(ref Message m) {
+        if(m.Msg==0x84 && WindowState==FormWindowState.Normal && !fullscreen && !qa) {
+            var at=PointToClient(Cursor.Position);
+            int x=at.X<edge?-1:at.X>=Width-edge?1:0;
+            int y=at.Y<edge?-1:at.Y>=Height-edge?1:0;
+            if(x!=0||y!=0){
+                m.Result=(IntPtr)(y<0?(x<0?13:x>0?14:12):y>0?(x<0?16:x>0?17:15):x<0?10:11);return;
+            }
+        }
+        base.WndProc(ref m);
+    }
+    protected override void OnResize(EventArgs e){
+        base.OnResize(e);
+        Padding=WindowState==FormWindowState.Normal&&!fullscreen&&!qa?new Padding(edge):Padding.Empty;
+        if(started)Post(new{type="window",maximized=WindowState==FormWindowState.Maximized,fullscreen=fullscreen});
+    }
+    protected override void OnFormClosing(FormClosingEventArgs e){
+        if(!closing && started && !qa && e.CloseReason==CloseReason.UserClosing){
+            e.Cancel=true;
+            Post(new{type="beforeClose",busy=task!=null});
+            var fallback=new Timer{Interval=3000};
+            fallback.Tick+=delegate {fallback.Stop();fallback.Dispose();if(!closing&&!IsDisposed) {
+                if(MessageBox.Show(this,"仍要退出弦境吗？","弦境",MessageBoxButtons.YesNo)==DialogResult.Yes){closing=true;Close();}
+            }};
+            closeTimer=fallback; fallback.Start();return;
+        }
+        closing=true; StopWorker(); base.OnFormClosing(e);
+    }
+    Timer closeTimer;
+    void ToggleFull(){
+        if(!fullscreen){
+            normalState=WindowState; normalBounds=normalState==FormWindowState.Normal?Bounds:RestoreBounds;
+            Rectangle bounds=Screen.FromControl(this).Bounds;
+            fullscreen=true; WindowState=FormWindowState.Normal; Padding=Padding.Empty;
+            MaximizedBounds=bounds;Bounds=bounds;TopMost=true;
+        } else {
+            fullscreen=false;TopMost=false;
+            MaximizedBounds=Screen.FromControl(this).WorkingArea;
+            Bounds=normalBounds; WindowState=normalState;
+        }
+        OnResize(EventArgs.Empty);
+    }
+    void Post(object msg) {
+        if(!closing&&core!=null&&!IsDisposed)core.PostWebMessageAsJson(json.Serialize(msg));
+    }
+    void Error(string message){Post(new{type="error",message=message});}
+    void Log(string s){
+        try {File.AppendAllText(Path.Combine(home,"studio.log"),DateTime.Now.ToString("s")+" "+s+Environment.NewLine,Utf8);} catch {}
+    }
+    async Task<CoreWebView2Environment> Browser(CoreWebView2EnvironmentOptions options) {
+        // Run the newest available runtime on Windows 11. Keep the servicing
+        // channel on Windows 10 when present and never modify filesystem ACLs.
+        string profile=Path.Combine(home,"WebView");
+        string bundled=Path.Combine(Root,"WebView2");
+        string binary=Path.Combine(bundled,"msedgewebview2.exe");
+        if(!File.Exists(binary))return await CoreWebView2Environment.CreateAsync(null,profile,options);
+        string installed=null;
+        try { installed=CoreWebView2Environment.GetAvailableBrowserVersionString(); }
+        catch(WebView2RuntimeNotFoundException) {}
+        bool local=String.IsNullOrEmpty(installed);
+        if(!local && Environment.OSVersion.Version.Build>=22000){
+            Version current,shipped;
+            local=Version.TryParse(installed.Split(' ')[0],out current)
+                && Version.TryParse(FileVersionInfo.GetVersionInfo(binary).ProductVersion,out shipped)
+                && shipped>=current;
+        }
+        try { return await CoreWebView2Environment.CreateAsync(local?bundled:null,profile,options); }
+        catch(Exception){
+            if(local && String.IsNullOrEmpty(installed))throw;
+        }
+        return await CoreWebView2Environment.CreateAsync(local?null:bundled,profile,options);
+    }
+    async Task Initialize() {
+        try {
+            if(!qa)MaximizedBounds=Screen.FromControl(this).WorkingArea;
+            var flags="--disable-background-networking --disable-component-update --disable-sync --disable-translate --no-first-run";
+#if QA
+            flags+=" --proxy-server=127.0.0.1:9 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+#endif
+            var opt=new CoreWebView2EnvironmentOptions();
+            opt.AdditionalBrowserArguments=flags;
+            var env=await Browser(opt);
+            await view.EnsureCoreWebView2Async(env);
+            core=view.CoreWebView2;
+            var st=core.Settings;
+            st.AreDefaultContextMenusEnabled=false;st.AreDevToolsEnabled=qa;
+            st.IsStatusBarEnabled=false;st.IsZoomControlEnabled=false;
+            st.AreBrowserAcceleratorKeysEnabled=false; st.IsPinchZoomEnabled=false;
+            st.IsBuiltInErrorPageEnabled=false;
+            core.SetVirtualHostNameToFolderMapping(Host,Path.Combine(Root,"web"),CoreWebView2HostResourceAccessKind.DenyCors);
+            core.SetVirtualHostNameToFolderMapping(LibraryHost,library,CoreWebView2HostResourceAccessKind.Allow);
+            core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested+=delegate(object sender,CoreWebView2WebResourceRequestedEventArgs args){
+                Uri u;
+                if(!Uri.TryCreate(args.Request.Uri,UriKind.Absolute,out u) ||
+                    (u.Scheme!="data" && u.Scheme!="blob" && (u.Scheme!="https" || (u.Host!=Host && u.Host!=LibraryHost)))){
+                    args.Response=env.CreateWebResourceResponse(null,403,"Local assets only","Content-Length: 0");
+                }
+            };
+#if QA
+            if(File.Exists(Path.Combine(shots,"offline.flag"))){
+                await core.CallDevToolsProtocolMethodAsync("Network.enable","{}");
+                await core.CallDevToolsProtocolMethodAsync("Network.emulateNetworkConditions","{\"offline\":true,\"latency\":0,\"downloadThroughput\":0,\"uploadThroughput\":0}");
+            }
+#endif
+            core.NavigationStarting+=(s,e)=>{Uri u; if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out u)||u.Scheme!="https"||u.Host!=Host||u.AbsolutePath!="/index.html")e.Cancel=true;};
+            core.NewWindowRequested+=(s,e)=>{e.Handled=true;};
+            core.PermissionRequested+=(s,e)=>{
+                if(e.PermissionKind!=CoreWebView2PermissionKind.Microphone||!e.Uri.StartsWith("https://"+Host+"/")||qa)
+                    e.State=CoreWebView2PermissionState.Deny;
+                else if(File.Exists(Path.Combine(home,"microphone.allowed")))e.State=CoreWebView2PermissionState.Allow;
+                else{
+                    var ok=MessageBox.Show(this,"允许弦境使用麦克风听弹和调音吗？\r\n仅在这些功能开启时分析，声音不保存、不上传。","麦克风权限",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;
+                    e.State=ok?CoreWebView2PermissionState.Allow:CoreWebView2PermissionState.Deny;
+                    if(ok)File.WriteAllText(Path.Combine(home,"microphone.allowed"),"1");
+                }
+            };
+            core.WebMessageReceived+=OnMessage;
+            core.ProcessFailed+=(s,e)=>Log(e.ProcessFailedKind.ToString());
+            core.Navigate("https://"+Host+"/index.html"+(qa?"?qa=1":""));
+#if QA
+            var timer=new Timer{Interval=File.Exists(Path.Combine(shots,"record.flag"))?7200000:150000};
+            timer.Tick+=delegate{Log("TIMEOUT");closing=true;Close();};timer.Start();
+            core.NavigationCompleted+=async delegate{
+                view.ZoomFactor=File.Exists(Path.Combine(shots,"record.flag")) ? 0.6875 :
+                    File.Exists(Path.Combine(shots,"wide.flag")) ? 0.5 : 1.0;
+                await Task.Delay(450);
+                if(File.Exists(Path.Combine(shots,"test.js")))
+                    await core.ExecuteScriptAsync(File.ReadAllText(Path.Combine(shots,"test.js"),Utf8));
+            };
+#endif
+        }catch(Exception e){
+            Log(e.ToString());
+            Environment.ExitCode=2;
+            if(!qa)MessageBox.Show("练习室未能打开。请将完整 ZIP 解压到本机的较短路径，确认 FretFlow 文件夹内容完整，或修复系统 WebView2 运行时。\r\n"+e.Message,"弦境");
+            closing=true;Close();
+        }
+    }
+    static string S(Dictionary<string,object> d,string key) {
+        object v; return d.TryGetValue(key,out v)&&v!=null?v.ToString():"";
+    }
+    static double D(Dictionary<string,object> d,string key) {
+        object value;
+        if(!d.TryGetValue(key,out value)||value==null)return 0;
+        double r;return double.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),NumberStyles.Float,CultureInfo.InvariantCulture,out r)?Math.Max(0,Math.Min(r,864000)):0;
+    }
+    static string Id(){return Guid.NewGuid().ToString("N");}
+    string Song(string id) {
+        Guid g;
+        if(!Guid.TryParseExact(id,"N",out g))throw new InvalidDataException("无效曲目编号");
+        return Path.Combine(library,g.ToString("N"));
+    }
+    static string Quote(string s){return "\""+s.Replace("\"","")+"\"";}
+    static string Safe(string name){
+        foreach(char c in Path.GetInvalidFileNameChars())name=name.Replace(c,'_');
+        name=name.Trim().Trim('.');
+        return name.Length==0?"FretFlow":name.Substring(0,Math.Min(name.Length,80));
+    }
+    static void WriteAtomic(string path,string data) {
+        string tmp=path+"."+Id()+".tmp";
+        File.WriteAllText(tmp,data,Utf8);
+        if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);
+    }
+    void LoadScore(string id){
+        var file=Path.Combine(Song(id),"score.json");
+        if(!File.Exists(file)){Post(new{type="missing"});return;}
+        Post(new{type="score",id=id,data=File.ReadAllText(file,Utf8)});
+    }
+    void ListSongs(bool archived=false) {
+        var songs=new List<object>();
+        string path=archived?Path.Combine(home,"Archived"):library;
+        if(!Directory.Exists(path)){Post(new{type="library",songs=songs,archived=archived});return;}
+        foreach(var dir in new DirectoryInfo(path).EnumerateDirectories().OrderByDescending(d=>d.LastWriteTimeUtc)){
+            try{
+                string meta=Path.Combine(dir.FullName,"meta.json");
+                if(File.Exists(meta))songs.Add(json.DeserializeObject(File.ReadAllText(meta,Utf8)));
+                else if(File.Exists(Path.Combine(dir.FullName,"score.json"))){
+                    var d=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(dir.FullName,"score.json"),Utf8));
+                    songs.Add(new{id=dir.Name,title=S(d,"title"),duration=D(d,"duration"),bpm=D(d,"bpm")});
+                }
+            } catch(Exception e){Log(e.Message);}
+        }
+        Post(new{type="library",songs=songs,archived=archived});
+    }
+    void Pick(string path) {
+        if(task!=null){Error("已有一首歌在分析，请先等它完成或取消。");return;}
+        if(path==null){
+            using(var dialog=new OpenFileDialog{Title="选择歌曲、视频或弦境工程",Filter="音视频与弦境工程|*.mp3;*.mp4;*.m4a;*.m4v;*.wav;*.aac;*.flac;*.wma;*.webm;*.mov;*.mkv;*.avi;*.ogg;*.opus;*.aiff;*.ape;*.flv;*.fretflow|所有文件|*.*"}){
+                if(dialog.ShowDialog(this)!=DialogResult.OK){Post(new{type="dismiss"});return;}
+                path=dialog.FileName;
+            }
+        }
+        if(!File.Exists(path)){Error("找不到所选文件。");return;}
+        if(Path.GetExtension(path).ToLowerInvariant()==".fretflow"){ImportBundle(path);return;}
+        picked=path;
+        Post(new{type="picked",filename=Path.GetFileName(path)});
+    }
+    async Task Analyze(Dictionary<string,object> d) {
+        if(task!=null||picked==null)return;
+        string id=Id(),staging=Path.Combine(home,"Work",id);
+        activeDir=staging;
+        Directory.CreateDirectory(staging);
+        string arg="-B -I -X utf8 "+Quote(Path.Combine(Root,"engine","analyze.py"))+" "+
+          Quote(picked)+" "+Quote(staging)+" "+(S(d,"mode")=="direct"?"direct":"mix")+" "+
+          D(d,"start").ToString(CultureInfo.InvariantCulture)+" "+D(d,"end").ToString(CultureInfo.InvariantCulture);
+        cancelled=false;
+        var start=new ProcessStartInfo(Path.Combine(Root,"runtime","python.exe"),arg){
+            CreateNoWindow=true,UseShellExecute=false,WorkingDirectory=Root,
+            RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Utf8,StandardErrorEncoding=Utf8
+        };
+        string lastError=null;
+        try{
+            task=Process.Start(start);
+            SetJob(task);
+            var stderr=task.StandardError.ReadToEndAsync();
+            string line;
+            while((line=await task.StandardOutput.ReadLineAsync())!=null){
+                if(cancelled||closing||!line.StartsWith("{"))continue;
+                var v=json.Deserialize<Dictionary<string,object>>(line);
+                if(S(v,"progress")=="-1"){lastError=S(v,"detail");continue;}
+                Post(new{type="progress",percent=D(v,"progress"),detail=S(v,"detail")});
+            }
+            var problem=await stderr;
+            await Task.Run(()=>task.WaitForExit());
+            if(!string.IsNullOrWhiteSpace(problem))Log(problem);
+            if(closing)return;
+            if(cancelled){Post(new{type="cancelled"});return;}
+            if(task.ExitCode!=0||!File.Exists(Path.Combine(staging,"score.json"))){
+                Error(lastError??"未能生成琴谱，请换一段清晰录音再试。");return;
+            }
+            Directory.Move(staging,Song(id));
+            picked=null;
+            LoadScore(id);
+        }finally{
+            StopWorker(); if(task!=null)task.Dispose(); task=null;
+            Cleanup(staging); activeDir=null;
+        }
+    }
+    void Cleanup(string staging){
+        // Only our private staging area, never user input or library entries.
+        var info=new DirectoryInfo(staging);Guid key;
+        if(info.Parent.FullName!=Path.GetFullPath(Path.Combine(home,"Work"))||!Guid.TryParseExact(info.Name,"N",out key))return;
+        try{
+            if(info.Exists){
+                foreach(var f in info.GetFiles())f.Delete();
+                info.Delete(false);
+            }
+        }catch(IOException e){Log(e.Message);}
+    }
+    void ImportBundle(string path){
+        string id=Id(),dir=Path.Combine(home,"Work",id);
+        Directory.CreateDirectory(dir);
+        try {
+            using(var zip=ZipFile.OpenRead(path)){
+                foreach(var name in Assets) {
+                    var entry=zip.GetEntry(name); if(entry==null)continue;
+                    if(entry.Length>(name=="score.json"?16777216:134217728))throw new InvalidDataException("工程内的文件过大。");
+                    entry.ExtractToFile(Path.Combine(dir,name));
+                }
+            }
+            var score=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(dir,"score.json"),Utf8));
+            if(D(score,"version")!=1||D(score,"duration")<=0||D(score,"duration")>1201||D(score,"bpm")<20||D(score,"bpm")>360||
+                !score.ContainsKey("notes")||!score.ContainsKey("segments")||!score.ContainsKey("chords"))throw new InvalidDataException("无法识别此版本的弦境工程。");
+            Directory.Move(dir,Song(id));LoadScore(id);
+        }finally{Cleanup(dir);}
+    }
+    async Task Export(Dictionary<string,object> d){
+        string kind=S(d,"format"),id=S(d,"id");
+        var choices=new Dictionary<string,string>{{"fretflow","弦境工程"},{"txt","六线谱文本"},{"mid","MIDI 音符"},{"musicxml","MusicXML 六线谱"},{"pdf","PDF 六线谱"},{"guitar","吉他分轨"},{"backing","去吉他伴奏"},{"original","原声"}};
+        if(!choices.ContainsKey(kind))return;
+        bool audio=new[]{"guitar","backing","original"}.Contains(kind);
+        string ext=audio?"mp3":kind;
+        using(var save=new SaveFileDialog{Title="导出"+choices[kind],Filter=choices[kind]+"|*."+ext,DefaultExt=ext,
+            FileName=Safe(S(d,"title"))+(audio?" - "+choices[kind]:"")+"."+ext}){
+            string path;
+#if QA
+            path=Path.Combine(shots,save.FileName);
+#else
+            if(save.ShowDialog(this)!=DialogResult.OK){Post(new{type="exported",ok=false});return;}
+            path=save.FileName;
+#endif
+            string file=path+"."+Id()+".tmp";
+            try {
+                if(kind=="fretflow"){
+                    using(var archive=ZipFile.Open(file,ZipArchiveMode.Create)){
+                        var score=archive.CreateEntry("score.json");
+                        using(var sw=new StreamWriter(score.Open(),Utf8))sw.Write(S(d,"content"));
+                        if(id!="demo"){
+                            foreach(string name in Assets.Skip(1)){
+                                string from=Path.Combine(Song(id),name);
+                                if(File.Exists(from))archive.CreateEntryFromFile(from,name,CompressionLevel.NoCompression);
+                            }
+                        }
+                    }
+                } else if(kind=="mid")File.WriteAllBytes(file,Convert.FromBase64String(S(d,"content")));
+                else if(audio)File.Copy(Path.Combine(Song(id),kind+".mp3"),file);
+                else if(kind=="pdf"){
+                    var ps=core.Environment.CreatePrintSettings();
+                    ps.ShouldPrintBackgrounds=true;ps.ShouldPrintHeaderAndFooter=false;
+                    ps.MarginBottom=ps.MarginLeft=ps.MarginTop=ps.MarginRight=0;
+                    ps.PageWidth=8.2677;ps.PageHeight=11.6929;
+                    if(!await core.PrintToPdfAsync(file,ps))throw new IOException("PDF 未生成。");
+                }else File.WriteAllText(file,S(d,"content"),new UTF8Encoding(kind=="txt"));
+                if(File.Exists(path))File.Replace(file,path,null);else File.Move(file,path);
+                Post(new{type="exported",ok=true,filename=Path.GetFileName(path)});
+            }finally{if(File.Exists(file))File.Delete(file);}
+        }
+    }
+    async void OnMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e) {
+        if(closing||!e.Source.StartsWith("https://"+Host+"/index.html"))return;
+        try {
+            var d=json.Deserialize<Dictionary<string,object>>(e.TryGetWebMessageAsString());
+            var id=S(d,"id");
+            switch(S(d,"type")) {
+                case "ready":
+                    started=true;OnResize(EventArgs.Empty);
+                    if(!qa&&argv.Length>0&&File.Exists(argv[0]))Pick(argv[0]);
+                    else if((!qa||File.Exists(Path.Combine(shots,"resume.flag")))&&id!=""&&id!="demo")LoadScore(id);
+                    else Post(new{type="missing"});
+                    break;
+                case "minimize":WindowState=FormWindowState.Minimized;break;
+                case "maximize":if(fullscreen)ToggleFull();else WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;break;
+                case "drag":if(!fullscreen){ReleaseCapture();SendMessage(Handle,0xA1,(IntPtr)2,IntPtr.Zero);}break;
+                case "full":ToggleFull();break;
+                case "close":Close();break;
+                case "quit":if(closeTimer!=null)closeTimer.Stop();closing=true;Close();break;
+                case "stay":if(closeTimer!=null)closeTimer.Stop();break;
+                case "pick":
+#if QA
+                    if(File.Exists(Path.Combine(shots,"pick.txt"))){Pick(File.ReadAllText(Path.Combine(shots,"pick.txt"),Utf8).Trim()); break;}
+#endif
+                    Pick(null);break;
+                case "drop":
+                    var f=e.AdditionalObjects.OfType<CoreWebView2File>().FirstOrDefault();
+                    if(f!=null)Pick(f.Path);else Error("请拖入本机的音频或视频文件。");
+                    break;
+                case "analyze":await Analyze(d);break;
+                case "cancel":cancelled=true;StopWorker();break;
+                case "library":ListSongs(S(d,"view")=="archive");break;
+                case "restore":{
+                    string dst=Song(id), old=Path.Combine(home,"Archived",Path.GetFileName(dst));
+                    if(Directory.Exists(old)&&!Directory.Exists(dst)) Directory.Move(old,dst);
+                    ListSongs();break;
+                }
+                case "open":LoadScore(id);break;
+                case "save":
+                    if(id!="demo"&&Directory.Exists(Song(id))){
+                        WriteAtomic(Path.Combine(Song(id),"score.json"),S(d,"content"));
+                        WriteAtomic(Path.Combine(Song(id),"meta.json"),json.Serialize(new{id=id,title=S(d,"title"),
+                            bpm=D(d,"bpm"),duration=D(d,"duration"),saved=DateTime.Now.ToString("yyyy.MM.dd HH:mm")}));
+                    }
+                    Post(new{type="saved",id=id});break;
+                case "archive":
+                    var bin=Path.Combine(home,"Archived"); Directory.CreateDirectory(bin);
+                    Directory.Move(Song(id),Path.Combine(bin,id)); ListSongs();break;
+                case "export":await Export(d);break;
+                case "log":Log(S(d,"message"));break;
+#if QA
+                case "qaPick":Pick(S(d,"path"));break;
+                case "qaSize":ClientSize=new Size((int)D(d,"width"),(int)D(d,"height"));break;
+                case "shot":
+                    using(var stream=File.Create(Path.Combine(shots,Safe(S(d,"name"))+".png"))){
+                        await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+                    }
+                    Post(new{type="captured",name=S(d,"name")});break;
+                case "qaResult":
+                    File.WriteAllText(Path.Combine(shots,"result.json"),S(d,"content"),Utf8);break;
+#endif
+            }
+        } catch(Exception ex){Log(ex.ToString());Error("操作失败 · "+ex.Message);}
+    }
+}

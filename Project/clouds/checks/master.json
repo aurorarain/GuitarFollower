@@ -1,0 +1,17 @@
+{
+  "raw": {
+    "i": -22.04,
+    "tp": -5.02,
+    "lra": 3.2,
+    "thresh": -32.08
+  },
+  "master": {
+    "i": -15.27,
+    "tp": -1.99,
+    "lra": 3.2,
+    "thresh": -25.3
+  },
+  "length": 250.0,
+  "mono_correlation": 0.8932,
+  "peak_limiting_percent": 0.5827
+}

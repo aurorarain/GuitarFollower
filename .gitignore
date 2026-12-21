@@ -1,0 +1,20 @@
+# 随 Release 发布的大文件与运行时
+弦境便携版/启动弦境.exe
+弦境便携版/FretFlow/bin/
+弦境便携版/FretFlow/runtime/
+弦境便携版/FretFlow/WebView2/
+弦境便携版/FretFlow/models/guitar.onnx
+弦境便携版/FretFlow/*.dll
+*.zip
+
+# 可由脚本重新生成
+Film/**/*.wav
+Project/clouds/assets/raw/
+
+# 本地产物
+__pycache__/
+*.pyc
+*.log
+*.tmp
+Thumbs.db
+desktop.ini

@@ -1,0 +1,23 @@
+FluidR3 General MIDI SoundFont
+Original soundfont by Frank Wen and contributors.
+Pre-rendered for MIDI.js Soundfonts by Benjamin Gleitzman and contributors.
+
+Project source
+https://github.com/gleitz/midi-js-soundfonts
+https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/
+
+Instruments and modifications
+The bundled sounds are a selection of acoustic_guitar_steel-mp3 and
+acoustic_guitar_nylon-mp3 samples from FluidR3_GM, MIDI 40 to 88 in
+whole steps. Files are renamed by MIDI pitch. FretFlow applies pitch
+shifting, envelopes, mixing and room effects during playback and in its
+rendered audio. The contributors do not endorse this project.
+
+As identified by MIDI.js Soundfonts, the FluidR3 samples are available
+under Creative Commons Attribution 3.0 United States (CC BY 3.0 US).
+License and legal code
+https://creativecommons.org/licenses/by/3.0/us/
+https://creativecommons.org/licenses/by/3.0/us/legalcode
+
+The sample license does not convey any rights to underlying third-party
+songs. No original recording of the featured song is bundled.

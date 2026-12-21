@@ -1,0 +1,202 @@
+{
+  "INSGuitarSteel_StringB_Vel02_D4_01.wav": {
+    "sha256": "8191735e8a59d2fbfd150f8e4a78097a0aa3276dce7947522fa7c30db7e20a14",
+    "attack_ms": 25.56,
+    "cents": 7.04
+  },
+  "INSGuitarSteel_StringHighE_Vel01_E4_01.wav": {
+    "sha256": "bcf635962938ea2b2c2fa8d33efbe08e51eb53a1d7a84688d3375e2fe1ee9682",
+    "attack_ms": 25.46,
+    "cents": 1.06
+  },
+  "INSGuitarSteel_StringLowE_Vel01_G2_01.wav": {
+    "sha256": "13d062dc94e3e8a66df9cd49722fa06f681c8f144695387754432e9e58c23a36",
+    "attack_ms": 43.65,
+    "cents": -5.1
+  },
+  "INSGuitarSteel_StringB_Vel01_B3_01.wav": {
+    "sha256": "52ec606c57637dee391264b90ebdd5a9ef4d290fe3f438e429690923e613db64",
+    "attack_ms": 24.25,
+    "cents": 6.05
+  },
+  "INSGuitarSteel_StringD_Vel01_D3_01.wav": {
+    "sha256": "c6f3c1d9167bb57c34bfd9d4342979a180103bd4f0c6caf9149e46404f476c0d",
+    "attack_ms": 14.94,
+    "cents": -0.56
+  },
+  "INSGuitarSteel_StringG_Vel01_A3_01.wav": {
+    "sha256": "44a2b7de5e013488c9312196817aa46c7bbc737dcd312bd8ea81964bf22a93fa",
+    "attack_ms": 11.67,
+    "cents": 7.41
+  },
+  "INSGuitarSteel_StringA_Vel01_A2_01.wav": {
+    "sha256": "a455c0f9bcff6afd45e0cdbf3d77e49765cca938e4fee3b9921b385155c69abe",
+    "attack_ms": 12.85,
+    "cents": 4.55
+  },
+  "INSGuitarSteel_StringB_Vel01_Cs4_01.wav": {
+    "sha256": "4a70e1b184fa0b54483a3c612e3e10f4276bc00c81ec6c7e43359edab53eb361",
+    "attack_ms": 31.79,
+    "cents": 4.38
+  },
+  "INSGuitarSteel_StringD_Vel01_E3_01.wav": {
+    "sha256": "48d9cf0320d2ae33eef5b83a88919c4731fe4ee4d53b55176b6a2a5b5c60b481",
+    "attack_ms": 9.12,
+    "cents": -3.35
+  },
+  "INSGuitarSteel_StringB_Vel01_D4_01.wav": {
+    "sha256": "ec71379fb79f52de666a83137d1ba02345bd3d2890d7a8c80f5d1fb5d3a034f3",
+    "attack_ms": 9.1,
+    "cents": 4.21
+  },
+  "INSGuitarSteel_StringHighE_Vel02_E4_01.wav": {
+    "sha256": "1a2411d8014c231be61d1b651e7e1416d069ec62426fa6398af29db824fbd143",
+    "attack_ms": 32.67,
+    "cents": 3.28
+  },
+  "INSGuitarSteel_StringA_Vel01_B2_01.wav": {
+    "sha256": "5b15f11ebb23ce6f2cb4524cdd2a8d7b7bf79987599f4c0a989a5ba8a541eb3b",
+    "attack_ms": 16.67,
+    "cents": 0.84
+  },
+  "INSGuitarSteel_StringD_Vel01_Fs3_01.wav": {
+    "sha256": "2c2759f71d4f2ae6257bc174fb190d022070ca6637716e9ed4a89d1e7a9c6add",
+    "attack_ms": 28.54,
+    "cents": -10.06
+  },
+  "INSGuitarSteel_StringB_Vel02_Cs4_01.wav": {
+    "sha256": "0ec3ba1d26f03569a49642728692be077f413b50ffd535eadc69bb91e60b5202",
+    "attack_ms": 25.46,
+    "cents": 7.36
+  },
+  "INSGuitarSteel_StringHighE_Vel01_A4_01.wav": {
+    "sha256": "67a31667539d30707be2ffb71e6582265128c04d53ea1879cd28b23cd259f9e9",
+    "attack_ms": 42.65,
+    "cents": 0.1
+  },
+  "INSGuitarSteel_StringB_Vel02_B3_01.wav": {
+    "sha256": "30a02c88db3b6dad6dda228cda50c4492668baf7bb4710476ea9ec1542f44789",
+    "attack_ms": 35.31,
+    "cents": 5.78
+  },
+  "INSGuitarSteel_StringG_Vel02_G3_01.wav": {
+    "sha256": "57542b61014c441cd5d19ae1c4b650a249d058d0eeb7464ecc30ac9b3e8888c7",
+    "attack_ms": 23.9,
+    "cents": 14.97
+  },
+  "INSGuitarSteel_StringHighE_Vel01_Fs4_01.wav": {
+    "sha256": "a5d8e23cfa2e109809aeda782b835c6667c10a82ed129caa15b382f5b489a3ca",
+    "attack_ms": 9.04,
+    "cents": 4.66
+  },
+  "INSGuitarSteel_StringD_Vel02_D3_01.wav": {
+    "sha256": "a45b53560d1c8d479df82ebc2f20b9c1e1f69103f14fb03c409a044d7855e925",
+    "attack_ms": 31.69,
+    "cents": 0.78
+  },
+  "INSGuitarSteel_StringA_Vel02_B2_01.wav": {
+    "sha256": "a055ae9c312749f4084756f33509f9a0f255e9d0806f30f4f72d7d8ea689f903",
+    "attack_ms": 41.5,
+    "cents": 2.01
+  },
+  "INSGuitarSteel_StringHighE_Vel02_Fs4_01.wav": {
+    "sha256": "893bcb1a5f547da6d5256190560bf6670e43c638cfe487aacbca6bb1c638c01b",
+    "attack_ms": 20.98,
+    "cents": 5.13
+  },
+  "INSGuitarSteel_StringLowE_Vel02_G2_01.wav": {
+    "sha256": "ca08e222c62b3c16624c14ff61007a9609a20bca0bbdb8111401dfe53ba3ba4a",
+    "attack_ms": 24.38,
+    "cents": -3.49
+  },
+  "INSGuitarSteel_StringA_Vel02_A2_01.wav": {
+    "sha256": "275e3f7738d5cfe28b44d4e648d2cd50514a2aa8ea8a45284ffaea3e2d0535fc",
+    "attack_ms": 13.33,
+    "cents": 5.16
+  },
+  "INSGuitarSteel_StringD_Vel01_G3_01.wav": {
+    "sha256": "fdb0cc89be0fd26afb96d635bf8c2afbf2a30e559ed1984a18392dcad2959b86",
+    "attack_ms": 6.85,
+    "cents": 13.29
+  },
+  "INSGuitarSteel_StringHighE_Vel02_B4_01.wav": {
+    "sha256": "f915361b8eefb535ac27be3e4f69dbebb151cc3ef4f44113913d35e1282a8968",
+    "attack_ms": 31.98,
+    "cents": 0.42
+  },
+  "INSGuitarSteel_StringHighE_Vel01_G4_01.wav": {
+    "sha256": "2d9cd314cb760758673403a2dfc83a132419c5bb621cb9231b05261486324187",
+    "attack_ms": 1.31,
+    "cents": 4.02
+  },
+  "INSGuitarSteel_StringHighE_Vel02_A4_01.wav": {
+    "sha256": "f545e8b6838be366494f37fb8e83dccc7994ac63fcc4cd455e36e2d67256229e",
+    "attack_ms": 37.46,
+    "cents": -0.02
+  },
+  "INSGuitarSteel_StringHighE_Vel01_B4_01.wav": {
+    "sha256": "ee11daab92d84dd79c8478ad5e95ff7bf861c9cb5a78931e6e2fe7e8c78f06b7",
+    "attack_ms": 22.83,
+    "cents": -1.07
+  },
+  "INSGuitarSteel_StringD_Vel02_Fs3_01.wav": {
+    "sha256": "0e78d99abdd42b2c5e5ca4ed3ba0ada94710734233846f27007ec325724dd0fb",
+    "attack_ms": 24.44,
+    "cents": -6.32
+  },
+  "INSGuitarSteel_StringHighE_Vel02_G4_01.wav": {
+    "sha256": "359b4e50c74af184de5b95d9639a7f84eb69efd82be2ece0b762e4d49f57ef34",
+    "attack_ms": 25.38,
+    "cents": 5.75
+  },
+  "INSGuitarSteel_StringD_Vel02_E3_01.wav": {
+    "sha256": "9d6ff7988196f01cf777f6238479b38f87d7e5100f06d599103e10d898a4e3d5",
+    "attack_ms": 43.71,
+    "cents": -3.55
+  },
+  "INSGuitarSteel_StringHighE_Vel02_D5_01.wav": {
+    "sha256": "c209c24c75857370fb74e879d2ab9f4df3a4ef35a06e438d26347b46ca648805",
+    "attack_ms": 36.58,
+    "cents": -1.76
+  },
+  "INSGuitarSteel_StringHighE_Vel02_Cs5_01.wav": {
+    "sha256": "8d29c4e9f2531695ff68208524d3049c285c60241583fea8951d0f431741b36c",
+    "attack_ms": 22.65,
+    "cents": -0.31
+  },
+  "INSGuitarSteel_StringD_Vel02_A3_01.wav": {
+    "sha256": "a4118765b43ee361051d42ed9d2e85882d4601c4b9b61311352358074252aea7",
+    "attack_ms": 31.98,
+    "cents": 7.17
+  },
+  "INSGuitarSteel_StringHighE_Vel01_D5_01.wav": {
+    "sha256": "51f8b43c0a02f7cb2cd352a2b8706a1e2321a1ce8c1808778bf30875d41b9f10",
+    "attack_ms": 35.29,
+    "cents": -3.59
+  },
+  "INSGuitarSteel_StringG_Vel01_G3_01.wav": {
+    "sha256": "14b57df3e2ecd0c7c8e6eefd667984656baa73e8a057fafa0b77873a84fdd269",
+    "attack_ms": 9.23,
+    "cents": 16.28
+  },
+  "INSGuitarSteel_StringG_Vel02_A3_01.wav": {
+    "sha256": "e3518b8f31330a854cdb863b5a795901fe2c41998b22c2941271086298eb2e2f",
+    "attack_ms": 36.5,
+    "cents": 7.11
+  },
+  "INSGuitarSteel_StringB_Vel03_D4_01.wav": {
+    "sha256": "2a422d12cfb40b452c225a4f1652051989a735cd2c0422dec92d1df78f20c4d1",
+    "attack_ms": 26.96,
+    "cents": 7.59
+  },
+  "INSGuitarSteel_StringD_Vel02_G3_01.wav": {
+    "sha256": "aedede80f2c25e370921fac43811f5b86a82e27e388474aa8c7a59d35cbfdbbf",
+    "attack_ms": 23.58,
+    "cents": 15.57
+  },
+  "INSGuitarSteel_StringD_Vel01_A3_01.wav": {
+    "sha256": "e622780cf4f7695cbe4b99cdbd5aedc3d89d3c1d26e0f8458dfab781e2d8c539",
+    "attack_ms": 16.52,
+    "cents": 6.67
+  }
+}

@@ -1,0 +1,227 @@
+import {midi,pitch,transpose,fmt,MODES,OPEN,floorIdx,clamp,rightHand,shape} from './music.js'
+const xml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[c])
+const ns=(doc,c)=>transpose(c.name,-doc.capo)
+const ppq=960
+function header(d,m){
+  return [MODES[m]+(d.arrangement?' · '+d.arrangement:''),d.capo?transpose(d.key||'C',-d.capo)+' 指法 · 实调 '+d.key:d.key,d.meter+'/4',d.bpm+' BPM',d.capo?'变调夹 '+d.capo+' 品':'标准调弦',fmt(d.duration)].join('   ·   ')
+}
+function bars(doc,track){
+  const out=[],len=doc.meter*60/doc.bpm
+  let i=0,c=0,s=0
+  function measure(a,b,num){
+    const row={a,b,num,notes:[],chords:[],segs:[]}
+    while(i<track.length&&track[i].t<b-.00018)row.notes.push(track[i++])
+    while(c<doc.chords.length&&doc.chords[c].t<b-.00018)row.chords.push(doc.chords[c++])
+    while(s<doc.segments.length&&doc.segments[s].t<b-.00018)row.segs.push(doc.segments[s++])
+    out.push(row)
+  }
+  if(doc.offset>.0002){
+    for(let t=0;t<doc.offset-.0002;t+=len)measure(t,Math.min(t+len,doc.offset),0)
+  }
+  for(let t=doc.offset,n=1;t<doc.duration-.0002;t+=len,n++)measure(t,Math.min(doc.duration,t+len),n)
+  return out
+}
+// Draw dense passages as additional systems, keeping attacks distinguishable.
+function systems(d,track){
+  const rows=[]
+  for(const bar of bars(d,track)){
+    const notes=bar.notes
+    const n=Math.max(1,Math.ceil(notes.length/17),Math.ceil(bar.chords.length/7))
+    for(let k=0;k<n;k++){
+      const a=bar.a+(bar.b-bar.a)*k/n,b=bar.a+(bar.b-bar.a)*(k+1)/n
+      const take=xs=>xs.filter(e=>e.t>=a-.00018&&e.t<b-.00018)
+      const events=take(notes),chords=take(bar.chords),segs=take(bar.segs)
+      const units=Math.max(8,events.length*1.1,chords.length*3.1)
+      let last=rows.at(-1)
+      if(!last||last.units+units>31||last.parts.length>=3||segs.length)rows.push(last={units:0,parts:[]})
+      last.parts.push({a,b,k,events,chords,segs,units,num:bar.num})
+      last.units+=units
+    }
+  }
+  return rows
+}
+function svgRow(d,row){
+  const text=(x,y,s,c='#27313a',size=14,weight=550,anchor='middle')=>'<text x="'+x+'" y="'+y+'" fill="'+c+'" text-anchor="'+anchor+'" dominant-baseline="central" font-size="'+size+'" font-weight="'+weight+'">'+xml(s)+'</text>'
+  const line=(x,y,end,h,col='#9ca1a7',w=1)=>'<path d="M'+x+' '+y+'L'+end+' '+h+'" stroke="'+col+'" stroke-width="'+w+'"/>'
+  const ys=s=>45+(s-1)*17
+  const first=row.parts[0],end=856
+  let out=['<svg viewBox="0 0 860 165" xmlns="http://www.w3.org/2000/svg">']
+  for(let s=1;s<7;s++)out.push(text(10,ys(s),pitch(OPEN[s]+d.capo,false),'#606973',12,500),line(28,ys(s),end,ys(s)))
+  let left=28
+  if(!first.chords.length||first.chords[0].t>first.a+.025)out.push(text(left+5,23,'('+ns(d,d.chords[floorIdx(d.chords,first.a)])+')','#8b8b8b',14,520,'start'))
+  for(const {a,b,k,events,chords,segs,num,units} of row.parts){
+    const w=828*units/row.units
+    out.push(line(left,45,left,130,'#70777d',1.35),text(left+2,149,(num||'起')+(k?'…':''),'#70777d',10,550,'start'))
+    const rel=t=>clamp((t-a)/(b-a),0,1)
+    let chordRight=left
+    for(const c of chords){
+      const x=Math.max(chordRight,left+7+rel(c.t)*(w-50)),name=ns(d,c)
+      out.push(text(x,23,name,'#885218',17,740,'start'));chordRight=x+name.length*10+9
+    }
+    if(segs.length)out.push(text(left+w-6,9,segs.map(s=>s.name).join(' · ').slice(0,26),'#47746c',12,650,'end'))
+    const space=Math.min(26,(w-25)/Math.max(1,events.length))
+    let prev=left
+    events.forEach((e,i)=>{
+      const ex=left+23+rel(e.t)*(w-37)
+      const x=Math.min(left+w-13-(events.length-i-1)*space,Math.max(ex,prev+space))
+      for(const n of e.notes){
+        const y=ys(n.s),wide=n.f>=10?22:15
+        out.push('<rect x="'+(x-wide/2)+'" y="'+(y-7.8)+'" width="'+wide+'" height="15.6" rx="2" fill="white"/>',text(x,y,n.f,n.c<.54?'#ac5f1f':'#121618',15,690))
+      }
+      const pick=e.tech||(e.notes.length===1?rightHand(e.notes[0].s):'•')
+      out.push(text(x,149,pick,'#535e66',11,550));prev=x
+    })
+    left+=w
+  }
+  out.push(line(end,45,end,130,'#52575e',1.5),'</svg>')
+  return out.join('')
+}
+function chordSheet(d,room){
+  const grips=[...new Set(d.chords.map(c=>ns(d,c)))]
+  const shown=grips.slice(0,room>=3?10:5)
+  if(!shown.length||room<2)return ''
+  const width=860
+  let art=[]
+  const label=(x,y,value,size=15,color='#24303a')=>'<text text-anchor="middle" dominant-baseline="central" font-size="'+size+'" font-weight="650" fill="'+color+'" x="'+x+'" y="'+y+'">'+xml(value)+'</text>'
+  shown.forEach((name,index)=>{
+    const notes=shape(name,d.easy), high=Math.max(...notes.map(n=>n.f))
+    const start=high>5?Math.min(...notes.filter(n=>n.f).map(n=>n.f)):1
+    const x0=40+(index%5)*172,y0=66+Math.floor(index/5)*178
+    art.push(label(x0+46,y0-46,name,21,'#86521e'))
+    const x=s=>x0+(6-s)*18.5, y=f=>y0+(f-start+.5)*18
+    for(let n=0;n<6;n++){
+      art.push('<path d="M'+x(6-n)+' '+y0+' v90 M'+x0+' '+(y0+n*18)+' h92.5" fill="none" stroke="#747c83" stroke-width="1"/>')
+      const on=notes.find(t=>t.s===6-n)
+      if(!on?.f)art.push(label(x(6-n),y0-15,on?'○':'×',15,'#565e68'))
+    }
+    if(start===1)art.push('<path d="M'+x0+' '+y0+' h92.5" fill="none" stroke="#303b43" stroke-width="3.3"/>')
+    else art.push(label(x0-20,y0+10,start+'fr',11))
+    for(let k=1;k<=4;k++){
+      const ns=notes.filter(n=>n.finger===k)
+      if(ns.length>1)art.push('<path d="M'+x(ns[0].s)+' '+y(ns[0].f)+' H'+x(ns.at(-1).s)+'" fill="none" stroke="#b79563" stroke-width="10"/>')
+    }
+    for(const n of notes){
+      if(!n.f)continue
+      art.push('<circle cx="'+x(n.s)+'" cy="'+y(n.f)+'" r="8.6" fill="#27323d"/>',label(x(n.s),y(n.f),n.finger,12,'#ffffff'))
+    }
+  })
+  return '<div class="gripPrint"><h3>和弦按法'+(shown.length<grips.length?' · 前 '+shown.length+' 个':'')+'</h3>'+
+    '<p>从左到右是 6 至 1 弦。○ 为空弦，× 不弹。圆点内是左手指号，连线表示横按。'+(d.capo?'从变调夹处算 0 品。':'')+'</p>'+
+    '<svg viewBox="0 0 '+width+' '+178*Math.ceil(shown.length/5)+'" xmlns="http://www.w3.org/2000/svg">'+art.join('')+'</svg></div>'
+}
+function print(d,track,mode){
+  const rows=systems(d,track)
+  const pages=[],pageSize=7,total=Math.ceil(rows.length/pageSize)
+  let i=0
+  for(let k=0;k<total;k++){
+    const filling=rows.length-i
+    const count=Math.min(pageSize,k===total-2?Math.max(5,filling-4):filling)
+    const chords=k===total-1?chordSheet(d,pageSize-count):''
+    pages.push('<section class="printPage"><h2><span style="float:right;color:#a47029;font-size:14px">弦境  /  '+(1+k)+' · '+total+'</span>'+xml(d.title)+'</h2><p>'+xml(header(d,mode))+'</p>'+
+      rows.slice(i,i+count).map(r=>svgRow(d,r)).join('')+chords+'</section>')
+    i+=count
+  }
+  document.querySelector('#printout').innerHTML=pages.join('')
+  return ''
+}
+function txt(d,track,mode){
+  const rows=[d.title,'弦境  FretFlow   /   '+header(d,mode),'','由上到下为 1 至 6 弦，0 表示空弦。品位从变调夹起算。','']
+  for(const {a,b,notes,chords,num,segs} of bars(d,track)){
+    if(segs.length)rows.push('〈 '+segs.map(s=>s.name).join(' · ')+' 〉')
+    rows.push((num?'#'+num:'起拍')+'  '+fmt(a,true)+'    '+(chords.length?chords:[d.chords[floorIdx(d.chords,a)]]).map(c=>ns(d,c)).join('   →   '))
+    const lines=Array.from({length:7},(_,i)=>(i?pitch(OPEN[i]+d.capo,false):'').padEnd(2)+(i?'|':' '))
+    let col=0
+    for(const e of notes){
+      const at=Math.max(col,Math.round((e.t-a)/(b-a)*d.meter*12))
+      for(let s=1;s<=6;s++){
+        const n=e.notes.find(n=>n.s===s)
+        lines[s]+='-'.repeat(at-col)+(n?String(n.f):'').padEnd(3,'-')
+      }
+      lines[0]+=' '.repeat(at-col)+(e.tech||'').padEnd(3)
+      col=at+3
+    }
+    rows.push(...lines.map((l,i)=>i?l.padEnd(Math.max(d.meter*12+3,col+3),'-')+'|':l.trimEnd()),'')
+  }
+  return rows.join('\r\n')
+}
+function midiFile(d,track){
+  const word=n=>[n>>8&255,n&255],long=n=>[...word(n>>>16),...word(n)]
+  const varLen=n=>{const a=[n&127];while(n>>>=7)a.unshift(n&127|128);return a}
+  const ascii=s=>[...new TextEncoder().encode(s)]
+  const tempo=Math.round(6e7/d.bpm),tick=t=>Math.max(0,Math.round(t*d.bpm/60*ppq))
+  const events=[],last={}
+  const add=(t,priority,data)=>{const e={t,priority,data};events.push(e);return e}
+  add(0,-3,[255,81,3,tempo>>16&255,...word(tempo)])
+  add(0,-3,[255,88,4,d.meter,2,24,8])
+  for(const s of d.segments){
+    const label=ascii(s.name)
+    add(tick(s.t),-1,[255,6,...varLen(label.length),...label])
+  }
+  for(let s=0;s<6;s++)add(0,-2,[192+s,25])
+  for(const e of track){
+    for(const n of e.notes){
+      const s=n.s-1,p=midi(n,d.capo)
+      const start=tick(e.t),dur=e.tech==='×'?.075:n.d||.45
+      const end=Math.max(start+1,tick(Math.min(d.duration,e.t+dur)))
+      if(last[s])last[s].t=Math.min(last[s].t,start)
+      add(start,1,[144+s,p,88])
+      last[s]=add(end,0,[128+s,p,0])
+    }
+  }
+  events.sort((a,b)=>a.t-b.t||a.priority-b.priority)
+  let data=[],prev=0
+  for(const e of events){data.push(...varLen(e.t-prev),...e.data);prev=e.t}
+  data.push(...varLen(Math.max(0,tick(d.duration)-prev)),255,47,0)
+  const a=[...ascii('MThd'),...long(6),...word(0),...word(1),...word(ppq),...ascii('MTrk'),...long(data.length)].concat(data)
+  let bin=''
+  for(let i=0;i<a.length;i+=12000)bin+=String.fromCharCode(...a.slice(i,i+12000))
+  return btoa(bin)
+}
+
+
+function musicxml(d,track){
+  const out=['<?xml version="1.0" encoding="UTF-8"?>','<score-partwise version="4.0"><work><work-title>'+xml(d.title)+'</work-title></work>',
+    '<part-list><score-part id="P1"><part-name>Acoustic Guitar</part-name><score-instrument id="P1-I1"><instrument-name>Steel Guitar</instrument-name></score-instrument><midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-program>26</midi-program></midi-instrument></score-part></part-list><part id="P1">']
+  function spell(p,prefix=''){
+    const pc=pitch(p,false),alter=pc.length===1?'':pc[1]==='#'?1:-1
+    return '<'+prefix+'step>'+pc[0]+'</'+prefix+'step>'+(alter?'<'+prefix+'alter>'+alter+'</'+prefix+'alter>':'')+'<'+prefix+'octave>'+Math.floor(p/12-1)+'</'+prefix+'octave>'
+  }
+  const measures=bars(d,track)
+  measures.forEach(({a,b,num,notes,chords,segs},idx)=>{
+    const tick=t=>Math.round((t-a)*ppq*d.bpm/60)
+    const len=Math.max(1,tick(b))
+    out.push('<measure number="'+(num||'0-'+(idx+1))+'"'+(len!==ppq*d.meter?' implicit="yes"':'')+'>')
+    if(!idx){
+      out.push('<attributes><divisions>'+ppq+'</divisions><time><beats>'+d.meter+'</beats><beat-type>4</beat-type></time><clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>6</staff-lines>')
+      for(let i=1;i<=6;i++)out.push('<staff-tuning line="'+i+'">'+spell(OPEN[7-i],'tuning-')+'</staff-tuning>')
+      if(d.capo)out.push('<capo>'+d.capo+'</capo>')
+      out.push('</staff-details></attributes><direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>'+d.bpm+'</per-minute></metronome></direction-type><sound tempo="'+d.bpm+'"/></direction>')
+    }
+    for(const s of [...segs,...chords])out.push('<direction placement="above"><direction-type><words>'+xml(s.name&&s.c!=null?ns(d,s):s.name)+'</words></direction-type><offset>'+Math.max(0,tick(s.t))+'</offset></direction>')
+    let cursor=0
+    const move=duration=>{if(duration>0)out.push('<forward><duration>'+duration+'</duration></forward>')}
+    if(!notes.length){out.push('<note><rest measure="yes"/><duration>'+len+'</duration></note>');cursor=len}
+    notes.forEach((e,i)=>{
+      const t=clamp(tick(e.t),cursor,len-1)
+      move(t-cursor)
+      const maxTime=i+1<notes.length?Math.min(len,tick(notes[i+1].t)):len
+      const dur=clamp(Math.round(Math.max(...e.notes.map(n=>n.d||.45))*ppq*d.bpm/60),1,Math.max(1,maxTime-t))
+      e.notes.forEach((n,k)=>{
+        out.push('<note>'+(k?'<chord/>':'')+'<pitch>'+spell(midi(n,d.capo))+'</pitch><duration>'+dur+'</duration><voice>1</voice><notations><technical><string>'+n.s+'</string><fret>'+n.f+'</fret>'+(n.finger?'<fingering>'+n.finger+'</fingering>':'')+'</technical></notations></note>')
+      })
+      cursor=t+dur
+    })
+    move(len-cursor)
+    out.push('</measure>')
+  })
+  return out.join('\n')+'\n</part></score-partwise>'
+}
+export function exportScore(kind,d,track,mode){
+  if(kind==='fretflow')return JSON.stringify(d)
+  if(kind==='txt')return txt(d,track,mode)
+  if(kind==='mid')return midiFile(d,track)
+  if(kind==='pdf')return print(d,track,mode)
+  if(kind==='musicxml')return musicxml(d,track)
+  return ''
+}
+

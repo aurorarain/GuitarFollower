@@ -1,0 +1,92 @@
+{
+  "edits": [
+    {
+      "first": 0,
+      "stop": 450,
+      "source_s": 53.333333333333336,
+      "speed": 1,
+      "label": "山峰主题 · 操作配乐",
+      "delta_db": -1.65,
+      "attack_ms": 9,
+      "release_ms": 175
+    },
+    {
+      "first": 450,
+      "stop": 727,
+      "source_s": 0,
+      "speed": 1,
+      "label": "实机初稿跟弹与打开编辑器",
+      "delta_db": 0,
+      "attack_ms": 0,
+      "release_ms": 180
+    },
+    {
+      "first": 728,
+      "stop": 767,
+      "source_s": 1.5713,
+      "speed": 1,
+      "label": "原声核对 · 从编辑点前 125 ms 听 1.3 秒",
+      "delta_db": 0.0,
+      "attack_ms": 19,
+      "release_ms": 46
+    },
+    {
+      "first": 767,
+      "stop": 1070,
+      "source_s": 239.9,
+      "speed": 1,
+      "label": "拆段与调速",
+      "delta_db": -2.05,
+      "attack_ms": 83,
+      "release_ms": 135
+    },
+    {
+      "first": 1070,
+      "stop": 1337,
+      "source_s": 0,
+      "speed": 0.75,
+      "label": "前两小节循环",
+      "delta_db": 0.35,
+      "attack_ms": 1,
+      "release_ms": 43
+    },
+    {
+      "first": 1337,
+      "stop": 1587,
+      "source_s": 0,
+      "speed": 0.8,
+      "label": "前两小节循环",
+      "delta_db": 0.35,
+      "attack_ms": 1,
+      "release_ms": 43
+    },
+    {
+      "first": 1587,
+      "stop": 1800,
+      "source_s": 242.9,
+      "speed": 1,
+      "label": "导出与最后的和弦",
+      "delta_db": -0.48,
+      "attack_ms": 115,
+      "release_ms": 0
+    }
+  ],
+  "short": {
+    "i": -16.79,
+    "tp": -2.05,
+    "lra": 4.6,
+    "thresh": -27.0
+  },
+  "full": {
+    "i": -15.51,
+    "tp": -1.99,
+    "lra": 3.7,
+    "thresh": -25.57
+  },
+  "song": {
+    "i": -15.27,
+    "tp": -1.99,
+    "lra": 3.2,
+    "thresh": -25.3
+  }
+}

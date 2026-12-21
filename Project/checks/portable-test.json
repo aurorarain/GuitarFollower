@@ -1,0 +1,45 @@
+{
+    "date":  "2026-12-18",
+    "system":  "Windows 11 x64",
+    "archive":  "002-弦境-1.0-Windows-x64-便携版.zip",
+    "sha256":  "eb2a01ce788951866306fdbd614390d3da3b2e784a7bd0e1b2f21bbb5c8fb34a",
+    "extraction":  "Windows .NET System.IO.Compression.ZipFile, fresh path with spaces and Chinese characters",
+    "filesMatchedBySHA256BeforeAndAfter":  812,
+    "releaseStartup":  {
+                           "Application":  "启动弦境",
+                           "Title":  "弦境  ·  FretFlow",
+                           "Version":  "1.0.0.0",
+                           "BundledRuntime":  true,
+                           "RuntimeVersion":  "159.0.4402.70",
+                           "Controls":  57,
+                           "Verified":  [
+                                            "我不难过",
+                                            "模拟木吉他指板",
+                                            "六线谱",
+                                            "导入扒谱"
+                                        ],
+                           "ExitCode":  0
+                       },
+    "desktopTestCases":  [
+                             "fingerings",
+                             "ballad",
+                             "flow",
+                             "resume",
+                             "editor",
+                             "ear",
+                             "offline",
+                             "layout",
+                             "wide",
+                             "print-strum",
+                             "print-finger",
+                             "print-lead",
+                             "print-evening"
+                         ],
+    "desktopResults":  "desktop.json",
+    "mediaAndExportAudit":  "release.json",
+    "limitations":  [
+                        "WebView2 模拟断网，未更改整机网络设置。",
+                        "听弹使用吉他采样信号。",
+                        "未在另一台电脑或 Windows 10 上验证。"
+                    ]
+}

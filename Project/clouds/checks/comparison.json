@@ -1,0 +1,12 @@
+{
+  "seconds": 250,
+  "tolerance_ms": 90,
+  "direct_detected_notes": 1107,
+  "raw_events": 655,
+  "raw_segments": 19,
+  "arranged_notes": 794,
+  "matched_one_to_one": 791,
+  "unmatched_estimates": 316,
+  "unmatched_performance": 3,
+  "median_abs_error_ms": 5.76
+}

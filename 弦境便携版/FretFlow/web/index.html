@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://audio.fretflow.local; media-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+  <title>弦境 · FretFlow</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="startup.js"></script>
+  <script type="module" src="studio.js"></script>
+</head>
+<body>
+<div id="studio">
+  <header id="topbar">
+    <div class="brand drag"><svg class="crest" width="34" height="38" viewBox="0 0 40 44" fill="none" aria-hidden="true">
+      <path d="M20 2C9 2 2 5 2 13.5 2 24 14 41.5 20 41.5S38 24 38 13.5C38 5 31 2 20 2Z" fill="currentColor"/>
+      <g fill="none" stroke="#201b14" stroke-width="2.6" stroke-linecap="round"><path d="M11 17v5m4.5-9v13M20 9v22m4.5-17v11m4.5-8v4"/></g>
+    </svg><strong>弦境</strong><span>FretFlow</span></div>
+    <div class="drag spacer"></div>
+    <nav id="modes" aria-label="练习模式">
+      <button data-mode="finger" title="按音符和弦位练习指弹"><i data-i="guitar" data-size="19"></i>指弹</button>
+      <button data-mode="strum" title="根据和弦生成扫弦伴奏"><i data-i="mic-vocal" data-size="19"></i>弹唱</button>
+      <button data-mode="lead" title="提取单音旋律"><i data-i="music-2" data-size="18"></i>单音</button>
+    </nav>
+    <div class="drag spacer"></div>
+    <div class="actions">
+      <button data-do="library" title="我的曲库"><i data-i="library-big"></i><span>曲库</span></button>
+      <button data-do="export" title="导出工程、琴谱或音轨"><i data-i="download"></i><span>导出</span></button>
+      <div class="importGroup">
+        <button data-do="pick" title="直接导入音频、视频或弦境工程  Ctrl + O"><i data-i="plus" data-size="19"></i>导入扒谱</button>
+        <button data-do="importOptions" aria-label="导入选项" title="选择音频类型与分析范围"><i data-i="chevron-down" data-size="15"></i></button>
+      </div>
+    </div>
+    <div class="windowButtons">
+      <button data-do="minimize" aria-label="最小化"><i data-i="minus" data-size="15"></i></button>
+      <button data-do="maximize" aria-label="最大化"><i data-i="square" data-size="13"></i></button>
+      <button data-do="close" aria-label="关闭"><i data-i="x" data-size="17"></i></button>
+    </div>
+  </header>
+  <main>
+    <section id="hero" aria-label="模拟木吉他指板">
+      <div id="glints" aria-hidden="true"></div>
+      <div class="songRow">
+        <div class="song">
+          <button class="album" data-do="library" aria-label="打开曲库">
+            
+          </button>
+          <div class="songInfo">
+            <div class="titleLine"><button class="songTitle" data-do="song"><h1 id="title">我不难过</h1><i data-i="chevron-down" data-size="15"></i></button><button data-do="coach" id="coach" title="查看本段练法与和弦转换" hidden>副歌练习版</button></div>
+            <button id="meta" data-do="song" title="调弦、变调夹与拍速校正"></button>
+          </div>
+        </div>
+        <div class="chordGroup">
+          <button id="chord" data-do="chord" aria-label="当前和弦与指法"></button>
+          <i data-i="arrow-right" class="chordArrow" data-size="24"></i>
+          <button id="nextChord" data-do="nextChord" title="跳到下个和弦"></button>
+          <div id="pulses" aria-label="节拍"></div>
+        </div>
+        <div class="heroTools">
+          <div class="legend"><span><b></b>当前按指</span><span><b></b>下一手</span></div>
+          <div class="hgroup">
+            <button data-do="exhibit" title="查看木吉他模型" aria-label="查看木吉他模型"><i data-i="guitar"></i></button>
+            <button data-do="tune" title="麦克风调音器  T"><i data-i="fork"></i><span>调音</span></button>
+            <button data-do="view" title="设置指板与提示"><i data-i="sliders-horizontal"></i><span>指板</span></button>
+            <button data-do="full" title="全屏练习  F" aria-label="全屏"><i data-i="maximize"></i></button>
+          </div>
+        </div>
+      </div>
+      <div id="stage" role="img" aria-label="木吉他指板，点击琴弦试听">
+        <canvas class="wood"></canvas><canvas class="markers"></canvas>
+      </div>
+      <div id="handBar">
+        <div class="hands">
+          <span class="kicker">左手</span><span id="leftTip"></span><span class="vline"></span>
+          <span class="kicker">右手</span><span id="rightTip"></span>
+        </div>
+        <div id="listener" hidden></div>
+        <div id="contextText"></div>
+      </div>
+    </section>
+    <section id="sheet">
+      <div class="sheetBar">
+        <div class="sheetTitle"><i data-i="align-justify" data-size="19"></i><h2>六线谱</h2></div>
+        <span class="vline"></span>
+        <button id="section" data-do="segments"></button>
+        <span id="barLabel"></span>
+        <div class="spacer"></div>
+        <div id="editTools" hidden>
+          <button data-do="undo" title="撤销  Ctrl + Z"><i data-i="undo-2"></i></button>
+          <button data-do="redo" title="重做  Ctrl + Y"><i data-i="redo-2"></i></button>
+        </div>
+        <div class="zoom">
+          <button data-do="smaller" title="缩小六线谱  −" aria-label="缩小"><i data-i="zoom-out" data-size="17"></i></button>
+          <button data-do="resetZoom" id="zoom" title="还原缩放">100%</button>
+          <button data-do="larger" title="放大六线谱  +" aria-label="放大"><i data-i="zoom-in" data-size="17"></i></button>
+        </div>
+        <span class="vline"></span>
+        <button data-do="practice" title="定位难句与收藏的片段  D"><i data-i="bookmark" data-size="16"></i>难句</button>
+        <button data-do="split" title="从播放线位置拆分乐句  S"><i data-i="scissors" data-size="16"></i>拆段</button>
+        <button data-do="loopMenu" id="ab" title="设定循环起点和终点"><i data-i="repeat" data-size="16"></i>A-B 循环</button>
+        <button data-do="edit" id="edit" title="点击数字改谱，点击空弦线添加  E"><i data-i="pencil-line" data-size="16"></i>改谱</button>
+      </div>
+      <div id="tabBody">
+        <canvas id="tab" tabindex="0" role="slider" aria-label="六线谱时间轴，左右方向键切换音符" aria-valuemin="0"></canvas>
+      </div>
+    </section>
+    <section id="overview" aria-label="乐句与录音波形">
+      <div id="parts"></div>
+      <canvas id="wave" tabindex="0" role="slider" aria-valuemin="0" aria-label="歌曲波形，拖出一段即可循环"></canvas>
+      <div class="times"><span id="clock">00:00</span><span>/</span><span id="duration"></span></div>
+    </section>
+  </main>
+  <footer>
+    <div class="footSide left">
+      <button data-do="source" id="source" title="切换原声、吉他分轨和示范音色"></button>
+      <div class="volume"><button data-do="mute" title="静音  M" aria-label="静音"></button><input type="range" min="0" max="100" id="volume" aria-label="音量"></div>
+    </div>
+    <div id="transport">
+      <button data-do="loop" title="循环当前乐句  L" aria-label="循环"><i data-i="repeat" data-size="21"></i></button>
+      <button data-do="prev" title="上一个音  ←" aria-label="上一个音"><i data-i="skip-back" data-size="21"></i></button>
+      <button data-do="play" id="play" title="播放或暂停  空格" aria-label="播放"><i data-i="play" data-size="25"></i></button>
+      <button data-do="next" title="下一个音  →" aria-label="下一个音"><i data-i="skip-forward" data-size="21"></i></button>
+      <button data-do="metronome" title="节拍器  K" aria-label="节拍器"><i data-i="metronome" data-size="22"></i></button>
+    </div>
+    <div class="footSide right">
+      <button data-do="speed" id="speed" title="降速不变调"></button>
+      <button data-do="listen" id="listen" title="开启麦克风，弹对再往下走  W"><i data-i="mic" data-size="18"></i>听弹跟练</button>
+      <button data-do="help" aria-label="帮助与快捷键" title="使用帮助与快捷键  ?"><i data-i="circle-help" data-size="19"></i></button>
+    </div>
+  </footer>
+</div>
+<div id="drop" hidden><i data-i="file-music" data-size="48"></i><strong>松开即可扒谱</strong><span>音频、视频或弦境工程 · 仅在本机处理</span></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="float" hidden></div>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="printout"></div>
+</body></html>
