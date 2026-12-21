@@ -1,0 +1,23 @@
+[
+  {
+    "file": "弦境扒万物 #01 · ji.mp4",
+    "streams": 2,
+    "size": [
+      1080,
+      1920
+    ],
+    "fps": "30/1",
+    "frames": 1499,
+    "seconds": 49.967,
+    "packets": {
+      "0": 1499,
+      "1": 2342
+    },
+    "dts_increasing": true,
+    "decode_errors": "",
+    "lufs": -13.3,
+    "true_peak": -1.5,
+    "sha256": "5104196ad589e901416ffefe9fd8f5520e4935b8b2cca356a2eb065cd333486f",
+    "bytes": 15332599
+  }
+]

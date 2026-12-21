@@ -34,8 +34,12 @@ def target(t, start, value, tau):
     """Web Audio setTargetAtTime from the current value toward `value`."""
     return value + (start - value) * np.exp(-np.maximum(t, 0) / tau)
 
-def render(inst):
-    info = json.loads((WORK / inst / 'track.json').read_text('utf8'))
+def render(inst, info=None, intro=None, seconds=None):
+    """With `info`, `intro` and `seconds` given, return the unnormalized stereo
+    part (for mixing several instruments); otherwise write <work>/<inst>/mix.wav."""
+    raw = seconds is not None
+    info = info or json.loads((WORK / inst / 'track.json').read_text('utf8'))
+    INTRO_ = INTRO if intro is None else intro
     doc, track, tone = info['doc'], info['track'], info['tone']
     folder, keys, max_sus, shape, bank_gain = BANKS[tone]
     cache = {}
@@ -43,7 +47,7 @@ def render(inst):
         if k not in cache:
             cache[k] = decode(APP / 'web' / 'assets' / folder / f'{k}.mp3')
         return cache[k]
-    total = int((INTRO + doc['duration'] + OUTRO + 1) * RATE)
+    total = int((seconds if raw else INTRO_ + doc['duration'] + OUTRO + 1) * RATE)
     out = np.zeros(total)
     ringing = {}
     voices = []
@@ -59,7 +63,7 @@ def render(inst):
             strength = .76 if e['tech'] in ('H', 'P') else 1
             low = (n.get('s') or 0) >= 5 or n.get('h') == 'L'
             gain = energy * (.91 if low else 1) * strength * bank_gain * (n.get('v') if n.get('v') is not None else 1)
-            at = INTRO + e['t'] + j * (.014 if sweep else .003)
+            at = INTRO_ + e['t'] + j * (.014 if sweep else .003)
             string = n['s'] if n.get('s') is not None else n['k'] + 200
             voices.append([p, at, ln, gain, string])
     voices.sort(key=lambda v: v[1])
@@ -107,6 +111,8 @@ def render(inst):
                 out[a1 + len(seg):a1 + len(seg) + len(rest)] -= rest[:max(0, total - a1 - len(seg))]
         voice = wave * env
         i0 = int(at * RATE)
+        if i0 >= total:
+            continue
         end = min(total, i0 + n)
         out[i0:end] += voice[:end - i0]
         ringing[string] = (at, at + sus, voice)
@@ -120,7 +126,9 @@ def render(inst):
     ir2 = (2 * rng.random(ir_len) - 1) * (1 - np.arange(ir_len) / ir_len) ** 3.9
     right = out + fftconvolve(out, ir2)[:total] * .18
     mix = np.stack([left, right], 1)
-    end = int((INTRO + doc['duration'] + OUTRO) * RATE)
+    if raw:
+        return mix
+    end = int((INTRO_ + doc['duration'] + OUTRO) * RATE)
     mix = mix[:end]
     fade = int(.8 * RATE)
     mix[-fade:] *= np.linspace(1, 0, fade)[:, None]

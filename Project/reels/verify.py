@@ -37,5 +37,5 @@ for movie in sorted(out.glob('*.mp4')):
     rows.append(row)
     print(json.dumps(row, ensure_ascii=False))
 (HERE / 'checks').mkdir(exist_ok=True)
-(HERE / 'checks' / 'reels.json').write_text(json.dumps(rows, ensure_ascii=False, indent=2), 'utf8')
+(HERE / 'checks' / f'reels-{out.name}.json').write_text(json.dumps(rows, ensure_ascii=False, indent=2), 'utf8')
 (out / 'film-sha256.txt').write_text(''.join(f"{r['sha256']}  {r['file']}\n" for r in rows), 'utf8')
