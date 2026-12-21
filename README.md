@@ -25,11 +25,13 @@ Windows x64 · 默认完全离线 · 轻薄本核显即可 · 可选用自己的
 
 ## 下载使用
 
-软件本体包含 Python 运行时、WebView2、FFmpeg 和识谱模型，合计约 1.3 GB，超过 Git 单文件上限，因此没有放进仓库。请到 Releases 下载便携版 ZIP（2.1 版尚未上传，下面是 1.0 版；从 2.1 起可在软件内更新）：
+软件本体包含 Python 运行时、WebView2、FFmpeg 和识谱模型，合计约 1.3 GB，超过 Git 单文件上限，因此没有放进仓库。请到 Releases 下载便携版 ZIP：
 
-**[FretFlow-1.0-Windows-x64-Portable.zip](https://github.com/aurorarain/GuitarFollower/releases/download/v1.0/FretFlow-1.0-Windows-x64-Portable.zip)**（约 616 MB，[发布页](https://github.com/aurorarain/GuitarFollower/releases/tag/v1.0)）
+**[FretFlow-2.1.0-Windows-x64-Portable.zip](https://github.com/aurorarain/GuitarFollower/releases/download/v2.1.0/FretFlow-2.1.0-Windows-x64-Portable.zip)**（约 619 MB，[发布页](https://github.com/aurorarain/GuitarFollower/releases/tag/v2.1.0)）
 
-SHA-256：`eb2a01ce788951866306fdbd614390d3da3b2e784a7bd0e1b2f21bbb5c8fb34a`
+SHA-256：`ed7d4fbd063ba90a353b11c203506f6e0f53bc1794c40b21a3eafa7b84ab5304`
+
+从 2.1 起，以后的版本在软件里点「?」→「检查更新」即可，只下载有变化的文件。发布页上的 `FretFlow-update.json`、`FretFlow-update.zip` 供软件内更新使用，不用手动下载。
 
 右键「全部解压」，进入文件夹双击 `启动弦境.exe`。详细用法见 [使用说明](弦境便携版/使用说明.txt)。
 
