@@ -73,6 +73,46 @@
         "lead",
         147,
         17
+      ],
+      [
+        "piano",
+        "finger",
+        129
+      ],
+      [
+        "piano",
+        "lead",
+        54
+      ],
+      [
+        "piano",
+        "strum",
+        136
+      ],
+      [
+        "violin",
+        "lead",
+        147
+      ],
+      [
+        "violin",
+        "finger",
+        147
+      ],
+      [
+        "ukulele",
+        "strum",
+        126
+      ],
+      [
+        "ukulele",
+        "finger",
+        74
+      ],
+      [
+        "ukulele",
+        "lead",
+        74
       ]
     ],
     "capos": 13,
@@ -331,6 +371,106 @@
       1440
     ],
     "退出三维浏览"
+  ],
+  "instruments": [
+    "guitar 主题",
+    "guitar finger 手位提示",
+    "guitar strum 手位提示",
+    "guitar lead 手位提示",
+    "piano 主题",
+    "piano finger 手位提示",
+    "piano lead 手位提示",
+    "piano strum 手位提示",
+    "piano 导出 pdf",
+    "piano 导出 musicxml",
+    "piano 导出 mid",
+    "piano 导出 txt",
+    "piano 导出 fretflow",
+    "violin 主题",
+    "violin lead 手位提示",
+    "violin finger 手位提示",
+    "violin 导出 pdf",
+    "violin 导出 musicxml",
+    "violin 导出 mid",
+    "violin 导出 txt",
+    "violin 导出 fretflow",
+    "ukulele 主题",
+    "ukulele strum 手位提示",
+    "ukulele finger 手位提示",
+    "ukulele lead 手位提示",
+    "ukulele 导出 pdf",
+    "ukulele 导出 musicxml",
+    "ukulele 导出 mid",
+    "ukulele 导出 txt",
+    "ukulele 导出 fretflow",
+    {
+      "shots": [
+        [
+          "guitar",
+          "finger",
+          175
+        ],
+        [
+          "guitar",
+          "strum",
+          89
+        ],
+        [
+          "guitar",
+          "lead",
+          147
+        ],
+        [
+          "piano",
+          "finger",
+          129
+        ],
+        [
+          "piano",
+          "lead",
+          54
+        ],
+        [
+          "piano",
+          "strum",
+          136
+        ],
+        [
+          "violin",
+          "lead",
+          147
+        ],
+        [
+          "violin",
+          "finger",
+          147
+        ],
+        [
+          "ukulele",
+          "strum",
+          126
+        ],
+        [
+          "ukulele",
+          "finger",
+          74
+        ],
+        [
+          "ukulele",
+          "lead",
+          74
+        ]
+      ]
+    }
+  ],
+  "ai": [
+    "确认前不改谱",
+    "列出调性修改",
+    "应用 AI 调性与和弦",
+    "首个和弦从 0 秒开始",
+    "撤销 AI 修改",
+    "页面不回读密钥",
+    "AI 请求只含谱面文字，密钥加密保存"
   ],
   "print-strum": [
     "strum · pdf",

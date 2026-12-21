@@ -1,4 +1,4 @@
-import {floorIdx,clamp,transpose,fmt,OPEN,pitch,midi,rightHand,round} from './music.js'
+import {floorIdx,clamp,transpose,fmt,OPEN,STRINGS,INST,pitch,midi,rightHand,round,jianpu,isBlack} from './music.js'
 
 function size(canvas){
   const rect=canvas.getBoundingClientRect(),w=rect.width,h=rect.height
@@ -23,6 +23,11 @@ function gradient(g,x0,x1,colors){
   colors.forEach(([a,c])=>grad.addColorStop(a,c));return grad
 }
 
+function median(doc){
+  const ps=(doc?.notes||[]).map(n=>n[1]).sort((a,b)=>a-b)
+  return ps.length?ps[ps.length>>1]:66
+}
+
 export class Tab {
   constructor(tab,wave,handlers){
     this.tab=tab;this.wave=wave;this.handlers=handlers
@@ -40,8 +45,8 @@ export class Tab {
       el.addEventListener('pointerdown',e=>{
         if(e.button!==0||!this.doc)return
         const p=space(e)
-        if(!isWave&&p.x<this.left-5){
-          const s=clamp(1+Math.round((p.y-this.top)/this.gap),1,6)
+        if(!isWave&&p.x<this.left-5&&INST.kind!=='keys'){
+          const s=clamp(1+Math.round((p.y-this.top)/this.gap),1,STRINGS)
           this.handlers.string(s);return
         }
         el.setPointerCapture(e.pointerId)
@@ -76,11 +81,11 @@ export class Tab {
           else this.handlers.seek(p.t)
         }else if(isWave||d.moved)this.handlers.seek(p.t)
         else {
-          const s=clamp(1+Math.round((p.y-this.top)/this.gap),1,6)
+          const s=INST.kind==='keys'?this.keyAt(p.y):clamp(1+Math.round((p.y-this.top)/this.gap),1,STRINGS)
           const near=this.targets.filter(n=>Math.abs(n.x-p.x)<14&&Math.abs(n.y-p.y)<this.gap*.65)
             .sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0]
           if(near)this.handlers.note(near.i,near.s,e)
-          else if(this.edit&&p.y>this.top-this.gap*.6&&p.y<this.top+this.gap*5.6)this.handlers.add(p.t,s,e)
+          else if(this.edit&&p.y>this.top-this.gap*.6&&p.y<this.top+this.gap*(INST.kind==='keys'?this.lanes:STRINGS-.4))this.handlers.add(p.t,s,e)
           else this.handlers.seek(p.t)
         }
         this.redraw()
@@ -95,7 +100,7 @@ export class Tab {
     }
   }
   set(doc,track){
-    this.doc=doc;this.track=track
+    this.doc=doc;this.track=track;this.center=median(doc)
     for(const el of [this.wave,this.tab])el.setAttribute('aria-valuemax',doc.duration)
     this.high=Math.max(.001,...doc.wave)
     this.redraw()
@@ -112,13 +117,17 @@ export class Tab {
     })
   }
   drawTab(){
+    if(INST.kind==='keys')return this.drawRoll()
     const {g,w,h}=size(this.tab)
     if(!g)return
+    const accent=getComputedStyle(document.body).getPropertyValue('--gold').trim()||'#fad398'
+    const bow=INST.kind==='bow',lines=STRINGS
+    const center=this.center??=median(this.doc)
     const {doc,track,zoom,t}=this
     const beat=60/doc.bpm,bar=beat*doc.meter
     const left=this.left=w<1050?46:59,right=w-26
-    const top=this.top=clamp(h*.215,25,55),bottom=h-clamp(h*.195,22,52)
-    const gap=this.gap=(bottom-top)/5
+    const top=this.top=clamp(h*(bow?.3:.215),25,bow?78:55)+(lines<6?clamp(h*.04,4,18):0),bottom=h-clamp(h*.195,22,52)-(lines<6?clamp(h*.04,4,18):0)
+    const gap=this.gap=(bottom-top)/(lines-1)
     const font=clamp(gap*.78,11,19)
     const pps=this.pps=clamp((right-left-28)/(beat*11.6),65,400)*zoom
     const x0=left+clamp(w*.025,24,46)
@@ -156,7 +165,7 @@ export class Tab {
       g.fillStyle='#a4aab2';g.font='500 11px "Noto Sans SC"'
       if(doc.offset*pps>52)g.fillText('自由拍',X(doc.offset/2),bottom+(h-bottom)*.5)
     }
-    for(let s=1;s<=6;s++){
+    for(let s=1;s<=lines;s++){
       const y=top+(s-1)*gap
       line(g,left,y,Math.min(w,X(doc.duration)),y,'#a2b1c354',.8+(s-1)*.09)
     }
@@ -172,12 +181,12 @@ export class Tab {
       const x=Math.max(left+5,X(c.t)+4)
       const name=transpose(c.name,-doc.capo)
       if(x<lastChord+18)continue
-      g.font='750 '+clamp(font+1,13,21)+'px Manrope'
+      g.font='750 '+(bow?clamp(font*.85,11,16):clamp(font+1,13,21))+'px Manrope'
       g.fillStyle=i===activeChord?'#f6d197':i<activeChord?'#878f9a':'#e4e6e9'
       if(i===activeChord&&x<playX+8&&x>playX-25&&playX>left+50){
-        g.fillText(name,playX+12,top*.43)
+        g.fillText(name,playX+12,top*(bow?.24:.43))
         lastChord=playX+12+g.measureText(name).width
-      }else{g.fillText(name,x,top*.43);lastChord=x+g.measureText(name).width}
+      }else{g.fillText(name,x,top*(bow?.24:.43));lastChord=x+g.measureText(name).width}
     }
     g.textAlign='center'
     const active=this.index
@@ -188,7 +197,7 @@ export class Tab {
     line(g,playX,y0-1,playX,y1,'#b4ffed90',.8)
     g.beginPath();g.moveTo(playX-5,y0-8);g.lineTo(playX+5,y0-8);g.lineTo(playX,y0);g.closePath();g.fillStyle='#94f9e8';g.fill()
     g.restore()
-    let used=Array(7).fill(-90),lastTip=-30
+    let used=Array(lines+1).fill(-90),lastTip=-30,lastJp=-30
     for(let i=Math.max(0,floorIdx(track,from)-1);i<track.length&&track[i].t<to;i++){
       const e=track[i],activeNote=i===active,passed=i<active
       const x=X(e.t)
@@ -197,14 +206,14 @@ export class Tab {
       for(const n of e.notes){
         const y=top+(n.s-1)*gap
         this.targets.push({x,y,i,s:n.s})
-        const txt=String(n.f)
+        const txt=String(bow?n.finger??0:n.f)
         const w0=(txt.length===1?.92:1.37)*font+3,h0=font+3
         if(x-used[n.s]<w0*.78&&!activeNote&&!hovered)continue
         used[n.s]=x
         const sel=hovered&&Math.abs(y-this.hover.y)<gap*.62
         const unsure=!e.suggested&&n.c<.54
         rounded(g,x-w0*.5,y-h0*.5,w0,h0,5,
-          activeNote?'#fad398':sel?'#494744':e.suggested?'#20242a':'#1a1f26')
+          activeNote?accent:sel?'#494744':e.suggested?'#20242a':'#1a1f26')
         g.font=(activeNote?'800 ':'660 ')+font+'px Manrope'
         g.fillStyle=activeNote?'#2b2014':passed?'#788391':unsure?'#efb77b':'#f2f3f1'
         g.fillText(txt,x,y+.1)
@@ -220,6 +229,15 @@ export class Tab {
             g.font='650 10px Manrope';g.fillStyle='#f8cf8a';g.fillText(e.tech,(x+last)*.5,y2-gap*.39-3)
           }
         }
+      }
+      if(bow&&x-lastJp>16){
+        const n=e.notes.reduce((a,b)=>midi(a)>midi(b)?a:b),j=jianpu(midi(n,doc.capo),doc.key,center)
+        const jy=top*.7
+        g.font='700 '+clamp(font*1.05,12,20)+'px Manrope';g.fillStyle=activeNote?accent:passed?'#77808c':'#e8e6df'
+        g.fillText(j.d,x,jy)
+        for(let o=0;o<Math.abs(j.oct);o++){g.beginPath();g.arc(x+(j.d.length>1?3:0),jy+(j.oct>0?-1:1)*(font*.62+o*4.5),1.7,0,2*Math.PI);g.fill()}
+        g.font='600 '+clamp(font*.62,9,12)+'px Manrope';g.fillStyle='#8f97a3';g.fillText(pitch(OPEN[n.s],false),x,bottom+(h-bottom)*.5-clamp(h*.06,8,14)+(this.showPicking?0:8))
+        lastJp=x
       }
       const timeInBar=Math.abs(e.t-doc.offset-Math.round((e.t-doc.offset)/bar)*bar)
       if(x-lastTip>20&&timeInBar*pps>15){
@@ -240,15 +258,84 @@ export class Tab {
     if(X(doc.duration)<w)line(g,X(doc.duration)+4,top,X(doc.duration)+4,bottom,'#adb5c477',2.5)
     g.fillStyle=gradient(g,w-36,w,[[0,'#181c2300'],[1,'#181c23']]);g.fillRect(w-36,0,36,h)
     g.restore()
-    for(let s=1;s<=6;s++){
+    for(let s=1;s<=lines;s++){
       const y=top+(s-1)*gap
       g.font='700 '+clamp(font*.82,10,14)+'px Manrope'
       g.fillStyle=track[active]?.notes.some(n=>n.s===s)?'#f8d39b':'#b6bcc5'
       g.fillText(pitch(OPEN[s]+doc.capo,false),left*.52,y)
     }
   }
-  drawWave(){
-    const {g,w,h}=size(this.wave)
+  keyAt(y){return clamp(Math.round(this.hiKey-(y-this.top)/this.lane),this.loKey,this.hiKey)}
+  // Piano roll: one lane per key, bars as long as each note, both hands.
+  drawRoll(){
+    const {g,w,h}=size(this.tab)
+    if(!g)return
+    const {doc,track,zoom,t}=this
+    const css=getComputedStyle(document.body),R=css.getPropertyValue('--gold').trim()||'#f3cc8d',L=css.getPropertyValue('--aqua').trim()||'#88d9cc'
+    const beat=60/doc.bpm
+    const ks=track.flatMap(e=>e.notes.map(n=>n.k))
+    const lo=this.loKey=Math.min(...ks,60)-2,hi=this.hiKey=Math.max(...ks,72)+2
+    const left=this.left=w<1050?50:62,right=w-26
+    const top=this.top=clamp(h*.17,22,44),bottom=h-clamp(h*.12,16,34)
+    const lane=this.lane=(bottom-top)/(hi-lo+1)
+    this.lanes=hi-lo+1;this.gap=lane
+    const pps=this.pps=clamp((right-left-28)/(beat*11.6),65,400)*zoom
+    const x0=left+clamp(w*.025,24,46)
+    const origin=this.origin=this.drag&&!this.drag.wave?this.drag.origin:Math.min(x0,w*.255-t*pps)
+    const X=time=>origin+time*pps,Y=k=>top+(hi-k)*lane
+    const playX=X(t)
+    this.targets=[]
+    const from=Math.max(0,(left-origin)/pps-.15),to=(w-origin)/pps+.2
+    this.tab.setAttribute('aria-valuenow',round(t));this.tab.setAttribute('aria-valuetext',fmt(t,true))
+    g.save();g.beginPath();g.rect(left-2,0,w-left+2,h);g.clip()
+    for(let k=lo;k<=hi;k++){
+      if(isBlack(k)){g.fillStyle='#00000026';g.fillRect(left,Y(k)-lane/2,w-left,lane)}
+      if(k%12===0)line(g,left,Y(k)+lane/2,w,Y(k)+lane/2,'#ffffff18')
+    }
+    const loop=this.pending||this.loop
+    if(loop){const [a,b]=loop.map(X);g.fillStyle='#edad4810';g.fillRect(a,0,b-a,h);for(const x of [a,b])line(g,x,0,x,h,'#ebbf7596',1.25)}
+    for(let i=Math.max(0,Math.floor((from-doc.offset)/beat));i<=Math.ceil((to-doc.offset)/beat);i++){
+      const at=doc.offset+i*beat;if(at>doc.duration+.001)break
+      const x=X(at),strong=i%doc.meter===0
+      line(g,x,top,x,bottom,strong?'#a6afbd55':'#aeb7cb14',strong?1.1:.9)
+      if(strong){g.fillStyle='#9ca3ad';g.font='600 11px Manrope';g.fillText(String(1+Math.floor(i/doc.meter)).padStart(2,'0'),x,bottom+(h-bottom)*.55)}
+    }
+    g.textAlign='left'
+    const activeChord=floorIdx(doc.chords,t+.02)
+    let lastChord=-150
+    for(let i=floorIdx(doc.chords,from);i<doc.chords.length;i++){
+      const c=doc.chords[i];if(c.t>to)break
+      const x=Math.max(left+5,X(c.t)+4);if(x<lastChord+18)continue
+      g.font='750 15px Manrope';g.fillStyle=i===activeChord?R:i<activeChord?'#878f9a':'#e4e6e9'
+      g.fillText(c.name,x,top*.5);lastChord=x+g.measureText(c.name).width
+    }
+    g.textAlign='center'
+    const active=this.index
+    for(let i=Math.max(0,floorIdx(track,from)-4);i<track.length&&track[i].t<to;i++){
+      const e=track[i],x=X(e.t),now=i===active,passed=i<active
+      for(const n of e.notes){
+        const y=Y(n.k),len=Math.max(6,(n.d||.3)*pps-2),color=n.h==='L'?L:R
+        if(x+len<left)continue
+        this.targets.push({x:x+Math.min(len,14)/2,y,i,s:n.k})
+        g.globalAlpha=passed?.38:1
+        const hh=Math.max(4,lane*.86)
+        g.fillStyle=now?color:color+'b0';g.beginPath();g.roundRect(x,y-hh/2,len,hh,Math.min(4,hh/2));g.fill()
+        if(!e.suggested&&n.c<.54){g.fillStyle='#f2ae67';g.beginPath();g.arc(x+len,y-hh/2,2.2,0,7);g.fill()}
+        if(hh>=9&&len>14){g.fillStyle='#1b140c';g.font='800 '+clamp(hh*.82,8,13)+'px Manrope';g.fillText(String(n.finger||''),x+7,y+.5)}
+        g.globalAlpha=1
+      }
+    }
+    g.save();g.shadowColor=L;g.shadowBlur=12
+    line(g,playX,top-6,playX,bottom+4,'#7df5df',1.7);g.restore()
+    if(this.hover&&!this.hover.wave&&this.edit&&this.hover.x>left){
+      const k=this.keyAt(this.hover.y);g.fillStyle='#f1c782';g.font='600 13px Manrope';g.fillText('+ '+pitch(k),this.hover.x,Y(k))
+    }
+    g.fillStyle=gradient(g,w-36,w,[[0,'#181c2300'],[1,'#181c23']]);g.fillRect(w-36,0,36,h)
+    g.restore()
+    g.font='700 10px Manrope';g.fillStyle='#b6bcc5'
+    for(let k=lo;k<=hi;k++)if(k%12===0||lane>=11&&!isBlack(k)&&(k%12===5||k%12===7))g.fillText(pitch(k),left*.5,Y(k))
+  }
+  drawWave(){    const {g,w,h}=size(this.wave)
     if(!g)return
     const {doc,t}=this
     const loop=this.pending||this.loop
@@ -256,12 +343,29 @@ export class Tab {
     this.wave.setAttribute('aria-valuenow',round(t))
     if(loop){g.fillStyle='#e9b86c18';g.fillRect(loop[0]*ratio,0,(loop[1]-loop[0])*ratio,h)}
     const now=t*ratio
-    for(let x=1;x<w;x+=3){
-      const n=doc.wave[Math.floor(x/w*doc.wave.length)]||0
-      const amp=clamp((n/this.high)**.72,.065,1)*h*.82
-      const inside=loop&&x>=loop[0]*ratio&&x<loop[1]*ratio
-      rounded(g,x,(h-amp)*.5,1.85,Math.max(amp,1.6),.85,inside?'#c8a778':x<=now?'#e6bf84':'#59626d')
+    // The bars only change with size, song, loop or theme: paint them once into
+    // two cached layers (played and upcoming) and reveal the played part.
+    const accent=getComputedStyle(document.body).getPropertyValue('--gold').trim()||'#e6bf84'
+    const key=[w,h,doc.wave.length,this.high,loop?.join(),accent].join('|')
+    if(this.waveKey!==key||this.waveDoc!==doc){
+      this.waveKey=key;this.waveDoc=doc
+      const pixel=this.wave.width/w
+      this.waveLayers=[accent,'#59626d'].map(color=>{
+        const c=document.createElement('canvas');c.width=this.wave.width;c.height=this.wave.height
+        const q=c.getContext('2d');q.setTransform(pixel,0,0,pixel,0,0)
+        for(let x=1;x<w;x+=3){
+          const n=doc.wave[Math.floor(x/w*doc.wave.length)]||0
+          const amp=clamp((n/this.high)**.72,.065,1)*h*.82
+          const inside=loop&&x>=loop[0]*ratio&&x<loop[1]*ratio
+          rounded(q,x,(h-amp)*.5,1.85,Math.max(amp,1.6),.85,inside?'#c8a778':color)
+        }
+        return c
+      })
     }
+    const [played,rest]=this.waveLayers
+    g.drawImage(rest,0,0,w,h)
+    const cut=clamp(now,0,w),px=this.wave.width/w
+    if(cut>0)g.drawImage(played,0,0,cut*px,this.wave.height,0,0,cut,h)
     doc.segments.forEach(({t})=>line(g,t*ratio,0,t*ratio,h,'#ffffff27'))
     if(loop)loop.forEach((v,i)=>{
       const x=v*ratio

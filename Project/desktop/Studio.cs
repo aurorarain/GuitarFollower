@@ -12,13 +12,16 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System.Reflection;
 [assembly:AssemblyTitle("弦境 FretFlow")]
-[assembly:AssemblyProduct("弦境 · 木吉他练习室")]
+[assembly:AssemblyProduct("弦境 · 吉他 钢琴 小提琴 尤克里里练习室")]
 [assembly:AssemblyDescription("本机音视频扒谱、编配与跟练")]
-[assembly:AssemblyVersion("1.0.0.0")]
+[assembly:AssemblyVersion("2.0.0.0")]
 
 static class FretFlow {
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr mode);
@@ -317,9 +320,10 @@ sealed class Studio : Form {
         string id=Id(),staging=Path.Combine(home,"Work",id);
         activeDir=staging;
         Directory.CreateDirectory(staging);
+        string instrument=new[]{"guitar","piano","violin","ukulele"}.Contains(S(d,"instrument"))?S(d,"instrument"):"guitar";
         string arg="-B -I -X utf8 "+Quote(Path.Combine(Root,"engine","analyze.py"))+" "+
           Quote(picked)+" "+Quote(staging)+" "+(S(d,"mode")=="direct"?"direct":"mix")+" "+
-          D(d,"start").ToString(CultureInfo.InvariantCulture)+" "+D(d,"end").ToString(CultureInfo.InvariantCulture);
+          D(d,"start").ToString(CultureInfo.InvariantCulture)+" "+D(d,"end").ToString(CultureInfo.InvariantCulture)+" "+instrument;
         cancelled=false;
         var start=new ProcessStartInfo(Path.Combine(Root,"runtime","python.exe"),arg){
             CreateNoWindow=true,UseShellExecute=false,WorkingDirectory=Root,
@@ -329,6 +333,8 @@ sealed class Studio : Form {
         try{
             task=Process.Start(start);
             SetJob(task);
+            // Keep the window and the rest of the laptop responsive while separating.
+            try{task.PriorityClass=ProcessPriorityClass.BelowNormal;}catch{}
             var stderr=task.StandardError.ReadToEndAsync();
             string line;
             while((line=await task.StandardOutput.ReadLineAsync())!=null){
@@ -383,7 +389,7 @@ sealed class Studio : Form {
     }
     async Task Export(Dictionary<string,object> d){
         string kind=S(d,"format"),id=S(d,"id");
-        var choices=new Dictionary<string,string>{{"fretflow","弦境工程"},{"txt","六线谱文本"},{"mid","MIDI 音符"},{"musicxml","MusicXML 六线谱"},{"pdf","PDF 六线谱"},{"guitar","吉他分轨"},{"backing","去吉他伴奏"},{"original","原声"}};
+        var choices=new Dictionary<string,string>{{"fretflow","弦境工程"},{"txt","六线谱文本"},{"mid","MIDI 音符"},{"musicxml","MusicXML 六线谱"},{"pdf","PDF 六线谱"},{"guitar","分轨"},{"backing","伴奏"},{"original","原声"}};
         if(!choices.ContainsKey(kind))return;
         bool audio=new[]{"guitar","backing","original"}.Contains(kind);
         string ext=audio?"mp3":kind;
@@ -421,6 +427,76 @@ sealed class Studio : Form {
                 if(File.Exists(path))File.Replace(file,path,null);else File.Move(file,path);
                 Post(new{type="exported",ok=true,filename=Path.GetFileName(path)});
             }finally{if(File.Exists(file))File.Delete(file);}
+        }
+    }
+    string AiFile{get{return Path.Combine(home,"ai.dat");}}
+    System.Threading.CancellationTokenSource aiCancel;
+    Dictionary<string,object> AiConfig(){
+        try{
+            if(!File.Exists(AiFile))return null;
+            var plain=ProtectedData.Unprotect(File.ReadAllBytes(AiFile),Utf8.GetBytes("FretFlow AI"),DataProtectionScope.CurrentUser);
+            return json.Deserialize<Dictionary<string,object>>(Utf8.GetString(plain));
+        }catch(Exception e){Log("ai config: "+e.Message);return null;}
+    }
+    static bool AllowedEndpoint(string url){
+        Uri u;
+        if(!Uri.TryCreate(url,UriKind.Absolute,out u))return false;
+        if(u.Scheme==Uri.UriSchemeHttps)return true;
+        return u.Scheme==Uri.UriSchemeHttp&&(u.Host=="localhost"||u.Host=="127.0.0.1");
+    }
+    void AiStatus(){
+        var c=AiConfig();
+        Post(new{type="aiStatus",configured=c!=null&&S(c,"key")!="",url=c==null?"":S(c,"url"),model=c==null?"":S(c,"model")});
+    }
+    void AiSave(string url,string model,string key){
+        url=url.Trim().TrimEnd('/');model=model.Trim();key=key.Trim();
+        if(!AllowedEndpoint(url)||model.Length==0||model.Length>120||url.Length>300||key.Length>400){Error("AI 设置无效，请检查接口地址与模型名。");return;}
+        var old=AiConfig();
+        if(key.Length==0&&old!=null)key=S(old,"key");
+        if(key.Length==0){Error("请填写 API 密钥。");return;}
+        var data=Utf8.GetBytes(json.Serialize(new{url=url,model=model,key=key}));
+        File.WriteAllBytes(AiFile,ProtectedData.Protect(data,Utf8.GetBytes("FretFlow AI"),DataProtectionScope.CurrentUser));
+    }
+    async Task AiAsk(Dictionary<string,object> d){
+        object job=d.ContainsKey("job")?d["job"]:0;
+        var c=AiConfig();
+        if(c==null||S(c,"key")==""){Post(new{type="aiReply",job=job,ok=false,message="尚未配置 AI 密钥。"});return;}
+        string url=S(c,"url");
+        if(!AllowedEndpoint(url)){Post(new{type="aiReply",job=job,ok=false,message="接口地址无效。"});return;}
+        string messages=S(d,"messages");
+        if(messages.Length>400000){Post(new{type="aiReply",job=job,ok=false,message="这首曲子太长，请先截取一段再校对。"});return;}
+        if(aiCancel!=null)aiCancel.Cancel();
+        aiCancel=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(150));
+        var token=aiCancel.Token;
+        try{
+            ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+            Uri target=new Uri(url);
+            // Local models (Ollama, LM Studio) must not go through a system proxy.
+            var handler=new HttpClientHandler{UseProxy=target.Host!="localhost"&&target.Host!="127.0.0.1"};
+            using(var http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(150)}){
+                var body="{\"model\":"+json.Serialize(S(c,"model"))+",\"temperature\":0.2,\"messages\":"+messages+"}";
+                var req=new HttpRequestMessage(HttpMethod.Post,url+"/chat/completions");
+                req.Headers.TryAddWithoutValidation("Authorization","Bearer "+S(c,"key"));
+                req.Content=new StringContent(body,Utf8,"application/json");
+                var res=await http.SendAsync(req,token);
+                var text=await res.Content.ReadAsStringAsync();
+                if(!res.IsSuccessStatusCode){
+                    Log("ai http "+(int)res.StatusCode);
+                    Post(new{type="aiReply",job=job,ok=false,message="接口返回 "+(int)res.StatusCode+(text.Length>0?"："+text.Substring(0,Math.Min(160,text.Length)):"")});return;
+                }
+                var reply=json.Deserialize<Dictionary<string,object>>(text);
+                string content="";
+                try{
+                    var choice=((System.Collections.ArrayList)reply["choices"])[0] as Dictionary<string,object>;
+                    content=S((Dictionary<string,object>)choice["message"],"content");
+                }catch{}
+                Post(new{type="aiReply",job=job,ok=content.Length>0,text=content,message=content.Length>0?"":"接口没有返回内容。"});
+            }
+        }catch(OperationCanceledException){
+            Post(new{type="aiReply",job=job,ok=false,message="已取消或超时。"});
+        }catch(Exception e){
+            Log("ai: "+e.GetType().Name);
+            Post(new{type="aiReply",job=job,ok=false,message="无法连接接口："+e.Message});
         }
     }
     async void OnMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e) {
@@ -464,7 +540,7 @@ sealed class Studio : Form {
                     if(id!="demo"&&Directory.Exists(Song(id))){
                         WriteAtomic(Path.Combine(Song(id),"score.json"),S(d,"content"));
                         WriteAtomic(Path.Combine(Song(id),"meta.json"),json.Serialize(new{id=id,title=S(d,"title"),
-                            bpm=D(d,"bpm"),duration=D(d,"duration"),saved=DateTime.Now.ToString("yyyy.MM.dd HH:mm")}));
+                            bpm=D(d,"bpm"),duration=D(d,"duration"),instrument=S(d,"instrument"),saved=DateTime.Now.ToString("yyyy.MM.dd HH:mm")}));
                     }
                     Post(new{type="saved",id=id});break;
                 case "archive":
@@ -472,12 +548,18 @@ sealed class Studio : Form {
                     Directory.Move(Song(id),Path.Combine(bin,id)); ListSongs();break;
                 case "export":await Export(d);break;
                 case "log":Log(S(d,"message"));break;
+                case "aiStatus":AiStatus();break;
+                case "aiSave":AiSave(S(d,"url"),S(d,"model"),S(d,"key"));AiStatus();break;
+                case "aiClear":try{File.Delete(AiFile);}catch{}AiStatus();break;
+                case "aiCancel":if(aiCancel!=null)aiCancel.Cancel();break;
+                case "aiAsk":await AiAsk(d);break;
 #if QA
                 case "qaPick":Pick(S(d,"path"));break;
                 case "qaSize":ClientSize=new Size((int)D(d,"width"),(int)D(d,"height"));break;
                 case "shot":
-                    using(var stream=File.Create(Path.Combine(shots,Safe(S(d,"name"))+".png"))){
-                        await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+                    bool jpg=S(d,"format")=="jpg";
+                    using(var stream=File.Create(Path.Combine(shots,Safe(S(d,"name"))+(jpg?".jpg":".png")))){
+                        await core.CapturePreviewAsync(jpg?CoreWebView2CapturePreviewImageFormat.Jpeg:CoreWebView2CapturePreviewImageFormat.Png,stream);
                     }
                     Post(new{type="captured",name=S(d,"name")});break;
                 case "qaResult":

@@ -4,9 +4,38 @@ const colors=[
   ['#122032','#38656a','#89c4ae','#fee1a2','#214149','#122b32','#142431'],
   ['#752f37','#e48253','#f9d497','#fcf6d6','#813c43','#523040','#211e2d'],
   ['#122139','#40576a','#cf8869','#ffdc96','#314054','#182636','#0d1728'],
-  ['#28242d','#c37550','#fdc47a','#ffe4ae','#5c3231','#2a2328','#131820']
+  ['#28242d','#c37550','#fdc47a','#ffe4ae','#5c3231','#2a2328','#131820'],
+  ['#0d1130','#3b2f6b','#c46aa0','#fff1c4','#1b1f45','#121535','#0a0c20'],
+  ['#0f2430','#1e4f55','#8fe3c4','#fff6dc','#173b3f','#0f2a2e','#0a1a1d'],
+  ['#2a1020','#9a3a2c','#f5ad7d','#ffe2b8','#5a2218','#2c1410','#140a08']
 ]
 function painting(k){
+  if(k===5)return `
+    <g fill="#fff4cf">`+Array.from({length:38},(_,i)=>'<circle cx="'+(i*37%100)+'" cy="'+(i*53%58)+'" r="'+(.25+(i%4)*.22)+'" opacity="'+(.4+(i%3)*.2)+'"/>').join('')+`</g>
+    <path fill="#2a1f4d" d="M0 70q22-14 44-6t56-10v46H0z"/>
+    <path fill="#0d0f24" d="M0 78q30-8 52 0t48-4v26H0z"/>
+    <g fill="#0d0f24"><rect x="62" y="44" width="1.6" height="36"/><circle cx="62.8" cy="43" r="2.6" fill="#ffe7a6"/></g>
+    <circle cx="62.8" cy="43" r="9" fill="url(#l)" opacity=".55"/>
+    <path d="M30 76q4-6 6 0M38 76q3-5 5 0" stroke="#ffe7a6" stroke-width=".8" fill="none"/>
+    <g fill="#f2f2f2" opacity=".92"><path d="M14 92h72v4H14z"/></g>
+    <g fill="#14152a">`+Array.from({length:8},(_,i)=>'<rect x="'+(19+i*9)+'" y="92" width="3" height="2.5"/>').join('')+`</g>`
+  if(k===6)return `
+    <g fill="#fff">`+Array.from({length:40},(_,i)=>'<circle cx="'+(i*41%100)+'" cy="'+(i*29%80)+'" r="'+(.4+(i%3)*.3)+'" opacity=".75"/>').join('')+`</g>
+    <path fill="#e9f4f1" d="M0 78q30-10 58-2t42-4v28H0z"/>
+    <path fill="#1d5a4c" d="m50 30-9 14h5l-8 12h6l-10 14h32L56 56h6l-8-12h5z"/>
+    <path fill="#ffd27a" d="m50 25 1.4 3 3.2.3-2.4 2 .8 3.2-3-1.7-3 1.7.8-3.2-2.4-2 3.2-.3z"/>
+    <g fill="#ff8a6a"><circle cx="45" cy="50" r="1.4"/><circle cx="55" cy="61" r="1.4"/><circle cx="48" cy="64" r="1.4"/></g>
+    <g fill="#ffe08a"><circle cx="53" cy="47" r="1.2"/><circle cx="44" cy="60" r="1.2"/></g>
+    <rect x="47.5" y="70" width="5" height="6" fill="#5a3a24"/>
+    <path fill="#c96a3a" d="M70 83h12v8H70z"/><path stroke="#ffe7a6" stroke-width="1.1" d="M76 83v8M70 87h12"/>`
+  if(k===7)return `
+    <circle cx="50" cy="50" r="20" fill="#ffd9a8"/>
+    <circle cx="50" cy="50" r="34" fill="url(#l)" opacity=".45"/>
+    <path fill="#6b2416" d="M0 62q25-8 50-2t50-3v43H0z"/>
+    <path fill="url(#sea)" d="M0 64h100v36H0z"/>
+    <path fill="none" stroke="#ffcf9a" stroke-width=".7" d="M30 68h40m-34 4h28m-22 4h16m-12 4h9"/>
+    <path fill="#1a0c08" d="M68 30q4-3 8 0l-2 4q4 2 4 7t-5 9q-4 3-4 8l-1 12h-2l-1-12q0-5-4-8t-5-9 4-7z" transform="rotate(18 72 50)"/>
+    <path stroke="#1a0c08" stroke-width=".9" d="m58 22 30 52" />`
   if(k===3)return `
     <circle cx="57" cy="36" r="25" fill="url(#l)" opacity=".35"/>
     <circle cx="57" cy="36" r="15.75" fill="#ffe1a3"/>

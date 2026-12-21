@@ -6,11 +6,13 @@ import hashlib, json, os, stat, tempfile, zipfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FOLDER = '弦境便携版'
-ARCHIVE = ROOT / '002-弦境-1.0-Windows-x64-便携版.zip'
+ARCHIVE = ROOT / '002-弦境-2.0-Windows-x64-便携版.zip'
 MANIFEST = HERE / 'checks/portable.json'
 REQUIRED = [
     '启动弦境.exe', '使用说明.txt', '练习素材/木吉他片段.mp4',
     'FretFlow/web/index.html', 'FretFlow/web/assets/midnight.glb',
+    'FretFlow/web/songs.js', 'FretFlow/web/board.js', 'FretFlow/web/assets/piano/60.mp3', 'FretFlow/web/assets/violin/69.mp3',
+    'FretFlow/licenses/VSCO2-piano-violin.txt',
     'FretFlow/engine/analyze.py', 'FretFlow/models/guitar.onnx', 'FretFlow/models/notes.onnx',
     'FretFlow/runtime/python.exe', 'FretFlow/runtime/msvcp140.dll', 'FretFlow/runtime/msvcp140_1.dll',
     'FretFlow/bin/ffmpeg.exe', 'FretFlow/WebView2/msedgewebview2.exe',

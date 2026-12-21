@@ -1,4 +1,4 @@
-"""Offline guitar analysis. No network calls, no source-file writes."""
+"""Offline transcription for guitar, piano, violin and ukulele. No network calls, no source-file writes."""
 import argparse
 import json
 import math
@@ -29,6 +29,13 @@ BP_EFFECTIVE = 172 - TRIM * 2
 FPS = BP_EFFECTIVE * PITCH_RATE / BP_STRIDE
 NAMES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B']
 MAX_SECONDS = 1200
+# Pitch range, HTDemucs 6-stem index (drums, bass, other, vocals, guitar, piano) and label.
+INSTRUMENTS = {
+    'guitar': (40, 88, 4, '吉他'),
+    'ukulele': (55, 88, 4, '尤克里里'),
+    'violin': (55, 100, 2, '小提琴'),
+    'piano': (28, 103, 5, '钢琴'),
+}
 
 
 class InputError(Exception):
@@ -91,8 +98,8 @@ def model(name, threads):
     return ort.InferenceSession(str(ROOT/'models'/name),opts,providers=['CPUExecutionProvider'])
 
 
-def separate(audio, folder):
-    progress(6,'正在加载木吉他分轨模型')
+def separate(audio, folder, stem=4, label='吉他'):
+    progress(6,f'正在加载{label}分轨模型')
     net = model('guitar.onnx', 6)
     overlap = CHUNK // 5
     stride = CHUNK - overlap
@@ -108,18 +115,18 @@ def separate(audio, folder):
         size = stop-start
         x = np.zeros((1,2,CHUNK),dtype='float32')
         x[0,:,:size] = audio[start:stop].T
-        progress(7+61*i/count, f'分离吉他与伴奏   {i+1} / {count}')
-        stem = net.run(['stems'],{'mix':x})[0][0,4,:,:size].T.copy()
-        if not np.isfinite(stem).all():
-            raise InputError('这段录音无法分轨。请用「清晰吉他」重新分析。')
+        progress(7+61*i/count, f'分离{label}与伴奏   {i+1} / {count}')
+        part = net.run(['stems'],{'mix':x})[0][0,stem,:,:size].T.copy()
+        if not np.isfinite(part).all():
+            raise InputError('这段录音无法分轨。请用「清晰独奏」重新分析。')
         if i:
             k = min(overlap,size)
-            stem[:k] = stem[:k]*fade[:k] + out[start:start+k]*(1-fade[:k])
-        out[start:stop] = stem
-        energy += float(np.sum(stem**2))
+            part[:k] = part[:k]*fade[:k] + out[start:start+k]*(1-fade[:k])
+        out[start:stop] = part
+        energy += float(np.sum(part**2))
         base += float(np.sum(x**2))
     db = 10 * math.log10((energy+1e-10)/(base+1e-10))
-    progress(69,'准备吉他独听与去吉他伴奏')
+    progress(69,f'准备{label}独听与伴奏')
     # A/B comparison and a guitar-minus monitor are always time aligned.
     backing = np.memmap(folder/'backing.pcm',mode='w+',dtype='float32',shape=(n,2))
     for a in range(0,n,RATE*10):
@@ -161,10 +168,10 @@ def activations(x, from_p=15):
     return np.concatenate(frames)[:n],np.concatenate(onsets)[:n]
 
 
-def extract_notes(frames,onsets, threshold=.50):
+def extract_notes(frames,onsets, threshold=.50, low=40, high=88):
     """Pitch-wise nonmaximum suppression and hysteresis, retaining original timing."""
     notes = []
-    for midi in range(40,89):
+    for midi in range(low,high+1):
         f,o = frames[:,midi-21],onsets[:,midi-21]
         sm = np.convolve(f,[.2,.6,.2],mode='same')
         rises = np.maximum(0,sm - np.pad(sm[:-3],(3,0)))
@@ -360,7 +367,8 @@ def sections(notes, chords, duration, bpm, offset):
     return [{'t':round(float(t),4),'name':'乐句 '+str(i+1).zfill(2)} for i,t in enumerate(points)]
 
 
-def analyze(src,folder,mode,start=0,end=0):
+def analyze(src,folder,mode,start=0,end=0,instrument='guitar'):
+    low,high,stem_index,label=INSTRUMENTS.get(instrument,INSTRUMENTS['guitar'])
     folder.mkdir(parents=True,exist_ok=True)
     progress(1,'读取本地音轨')
     audio=decode(src,folder/'audio.pcm',start,end)
@@ -371,24 +379,24 @@ def analyze(src,folder,mode,start=0,end=0):
     db=0
     warning=''
     if use_stem:
-        stem,db=separate(audio,folder)
+        stem,db=separate(audio,folder,stem_index,label)
         signal=mono22(stem)
         del stem
         if db < -24:
-            warning='吉他声部很弱，当前仅为原声的参考编配，请先听原声核对。'
+            warning=f'{label}声部很弱，当前仅为原声的参考编配，请先听原声核对。'
             signal=mono22(audio)
     else:
         signal=mono22(audio)
     base=mono22(audio) if use_stem else signal
     del audio
     frames,onsets=activations(signal,72 if use_stem else 10)
-    notes=extract_notes(frames,onsets)
+    notes=extract_notes(frames,onsets,low=low,high=high)
     if use_stem and not warning and len(notes)<max(2,duration*.18):
-        warning='未识别到足够的吉他音，已从原声生成参考编配。'
+        warning=f'未识别到足够的{label}音，已从原声生成参考编配。'
         frames,onsets=activations(base,88)
-        notes=extract_notes(frames,onsets)
+        notes=extract_notes(frames,onsets,low=low,high=high)
     if not notes:
-        raise InputError('没有检测到可用吉他音。请换用有清晰旋律的片段，或选择「清晰吉他」再试。')
+        raise InputError(f'没有检测到可用的{label}音。请换用有清晰旋律的片段，或选择「清晰独奏」再试。')
     progress(90,'对齐节拍，分析和弦')
     bpm,offset=tempo(base,notes)
     chords,key=harmony(frames,notes,duration,bpm,offset)
@@ -398,6 +406,7 @@ def analyze(src,folder,mode,start=0,end=0):
                'offset':offset,'meter':4,'key':key,'capo':0,'wave':wave,
                'notes':notes,'chords':chords,'segments':sections(notes,chords,duration,bpm,offset),
                'stem':use_stem,'sourceStart':start,'stemDb':round(db,1),'warning':warning}
+    if instrument!='guitar': user_data['instrument']=instrument
     (folder/'score.json').write_text(json.dumps(user_data,ensure_ascii=False,separators=(',',':')),encoding='utf8')
     progress(100,'琴谱已就绪')
 
@@ -409,15 +418,16 @@ if __name__=='__main__':
     parser.add_argument('mode',choices=['mix','direct'])
     parser.add_argument('start',type=float,nargs='?',default=0)
     parser.add_argument('end',type=float,nargs='?',default=0)
+    parser.add_argument('instrument',nargs='?',default='guitar',choices=sorted(INSTRUMENTS))
     args=parser.parse_args()
     try:
-        analyze(args.source,args.folder,args.mode,args.start,args.end)
+        analyze(args.source,args.folder,args.mode,args.start,args.end,args.instrument)
     except InputError as err:
         progress(-1,str(err))
         sys.exit(2)
     except Exception:
         traceback.print_exc()
-        progress(-1,'分析中断。请确认文件可读、有足够空间，或换用清晰吉他模式。')
+        progress(-1,'分析中断。请确认文件可读、有足够空间，或换用清晰独奏模式。')
         sys.exit(3)
     finally:
         for name in ['audio.pcm','stem.pcm','backing.pcm']:

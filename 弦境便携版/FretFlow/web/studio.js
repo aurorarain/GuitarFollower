@@ -1,5 +1,7 @@
 import {icon,icons} from './icons.js'
-import {createTrack,chordChoices,shape,transpose,suggestCapo,assignFingers,fmt,fmtMeasure,OPEN,MODES,TECH,FINGERS,strumNames,floorIdx,ceilIdx,midi,pitch,round,clamp,rightHand,rightFingers,validDoc,practicePhrases} from './music.js'
+import {createTrack,chordChoices,shape,transpose,suggestCapo,assignFingers,fmt,fmtMeasure,OPEN,MODES,TECH,FINGERS,PIANO_FINGERS,strumNames,pianoNames,floorIdx,ceilIdx,midi,pitch,round,clamp,rightHand,rightFingers,validDoc,practicePhrases,INSTRUMENTS,ORDER,INST,STRINGS,FRETS,useInstrument,chordTones,pianoFingers,isBlack} from './music.js'
+import {featuredSong,featured} from './songs.js'
+import {Board} from './board.js'
 import {demo,demoNames} from './demo.js'
 import {cover} from './cover.js'
 import {Player,Listener,sources} from './audio.js'
@@ -16,7 +18,8 @@ const get=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fal
 const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value))
 const modal=$('#modal'),pop=$('#float')
 const prefs={label:'finger',plucking:true,mirror:false,flat:false,preview:true,picking:true,strict:false,volume:.78,
-  mode:'strum',analysis:'mix',tone:'steel',zoom:1,ramp:false,autoloop:false,...get('preferences',{})}
+  mode:'strum',analysis:'mix',tone:'steel',zoom:1,ramp:false,autoloop:false,tones:{},...get('preferences',{})}
+prefs.tones??={}
 const media=matchMedia('(prefers-reduced-motion: reduce)')
 let doc,id,mode=prefs.mode,track=[],editing=false,editIndex=-1,editString=1
 let dirty=false,saveDelay,library=[],markerA=null,markerB=null,waiting=false,tuner=false,prevIndex=-2
@@ -40,8 +43,8 @@ function save(){
   clearTimeout(saveDelay)
   if(!doc||!dirty)return
   try{
-    if(id==='demo')put('study'+(doc.study||0),doc)
-    else send('save',{id,title:doc.title,bpm:doc.bpm,duration:doc.duration,content:JSON.stringify(doc)})
+    if(id==='demo')put('study'+(doc.study??0),doc)
+    else send('save',{id,title:doc.title,bpm:doc.bpm,duration:doc.duration,instrument:INST.id,content:JSON.stringify(doc)})
     dirty=false
   }catch(e){toast('自动保存失败，建议导出工程。')}
 }
@@ -60,26 +63,47 @@ function history(from,to){
   to.push(JSON.stringify({doc,mode,t:player.t,loop:player.loop}))
   const state=JSON.parse(from.pop())
   doc=state.doc;mode=state.mode;player.doc=doc;player.t=state.t
+  setInstrument(doc.instrument);stageFor()
   player.loop=state.loop??null
   markerA=player.loop?.[0]??null;markerB=player.loop?.[1]??null
   applyMode(mode,true);schedule()
 }
 const player=new Player(tick,warn)
 const listener=new Listener(player,heard)
-const neck=new Neck($('#stage'),(n,right)=>{
+function onPick(n,right){
+  const keys=n.k!=null
   if(editing&&!right){
     const event=track[index()]
-    if(event&&Math.abs(event.t-player.t)<.06)writeNote(index(),n.s,n.f)
-    else insertAt(player.t,n.s,n.f)
+    const key=keys?n.k:n.s
+    if(event&&Math.abs(event.t-player.t)<.06)writeNote(index(),key,keys?0:n.f)
+    else insertAt(player.t,key,keys?0:n.f)
   }else{
     if(waiting||tuner)return
-    player.preview({notes:[n]});neck.pluck([n])
-    toast(n.s+' 弦 '+(n.f?n.f+' 品':'空弦')+' · '+pitch(midi(n,doc.capo)),1050)
+    const note=keys?{k:n.k,h:n.h,d:1.2}:n
+    player.preview({notes:[note]});neck.pluck([note])
+    toast(keys?pitch(n.k)+' · '+(n.h==='L'?'左手':'右手')+'区':stringName(n.s)+' '+(n.f?n.f+(INST.kind==='bow'?' 个半音':' 品'):'空弦')+' · '+pitch(midi(n,doc.capo)),1050)
   }
-})
+}
+let guitarNeck=null,board=null,neck=null
+const stringName=s=>INST.kind==='bow'?pitch(OPEN[s],false)+' 弦':s+' 弦'
+function stageFor(){
+  const stage=$('#stage')
+  if(INST.id==='guitar'){
+    if(!guitarNeck)guitarNeck=new Neck(stage,onPick)
+    board?.show(false);stage.classList.remove('flat2d')
+    stage.dataset.render=guitarNeck.model?'sculta':guitarNeck.fallback?'canvas':stage.dataset.render||''
+    neck=guitarNeck;guitarNeck.resize()
+  }else{
+    if(!board)board=new Board(stage,onPick)
+    stage.classList.add('flat2d');board.show(true);neck=board
+    board.configure(doc,track)
+  }
+  $('#hero').setAttribute('aria-label','模拟'+INST.name+(INST.kind==='keys'?'键盘':'指板'))
+  stage.setAttribute('aria-label',INST.name+(INST.kind==='keys'?'键盘，点击琴键试听':'指板，点击琴弦试听'))
+}
 const timeline=new Tab($('#tab'),$('#wave'),{
   seek:t=>seek(t),note:(i,s,e)=>selectNote(i,s,e),add:(t,s,e)=>insertAt(t,s,0,e),pause:()=>pause(),
-  loop:(a,b)=>setLoop(a,b),zoom:delta=>zoom(delta),string:s=>{if(!waiting)player.preview({notes:[{s,f:0}]})}
+  loop:(a,b)=>setLoop(a,b),zoom:delta=>zoom(delta),string:s=>{if(!waiting&&INST.kind!=='keys')player.preview({notes:[{s,f:0}]})}
 })
 player.volume(prefs.volume)
 player.tone=prefs.tone;player.ramp=prefs.ramp
@@ -97,17 +121,19 @@ function segRange(i=currentSegment()){
   return [doc.segments[i].t,doc.segments[i+1]?.t??doc.duration]
 }
 function applyMode(name,force=false){
-  if(!Object.hasOwn(MODES,name))name='finger'
+  if(!Object.hasOwn(MODES,name))name=Object.keys(MODES)[0]
   pause();hide()
   doc.tracks??={}
   if(!doc.tracks[name])doc.tracks[name]=createTrack(doc,name)
   if(!doc.tracks[name].length){
     delete doc.tracks[name]
-    if(name!=='strum'){toast('当前音区没有可用指法，已切到弹唱');return applyMode('strum',true)}
+    if(name!=='strum'&&Object.hasOwn(MODES,'strum')){toast('当前音区没有可用指法，已切到'+MODES.strum);return applyMode('strum',true)}
+    if(name!=='lead'&&Object.hasOwn(MODES,'lead')){toast('当前音区没有可用指法，已切到'+MODES.lead);return applyMode('lead',true)}
     toast('当前节拍偏移超出歌曲，请调整首拍');return
   }
   mode=name;track=doc.tracks[name];player.track=track
   prefs.mode=mode;prefsSave()
+  neck?.configure?.(doc,track)
   if(id!=='demo')put('songMode.'+id,mode)
   doc.practiceMode=mode
   mistakes=new Set();sessionCount=0;listenErrors=0
@@ -117,14 +143,16 @@ function applyMode(name,force=false){
 async function load(score,newId,source=''){
   if(!validDoc(score)){warn('谱面不完整，无法打开。请检查工程或重新导入音视频。');return}
   save();pause();hide();dismiss()
+  setInstrument(score.instrument)
   if(newId!=='demo'){
     const last=get('songMode.'+newId,score.practiceMode)
     mode=Object.hasOwn(MODES,last)?last:'finger'
   }
   doc=score;id=newId;track=[];prevIndex=-2;markerA=markerB=null;waiting=false
+  stageFor()
   editing=false;dirty=false;undoStack.length=0;redoStack.length=0
   player.bind(doc,track,id)
-  put('lastSong',id);if(id==='demo')put('lastDemo',doc.study||0)
+  put('lastSong',id);if(id==='demo')put('lastDemo',doc.study??0)
   applyMode(mode,true)
   if(newId!=='demo')schedule()
   if(doc.warning)toast(doc.warning,8000)
@@ -133,22 +161,42 @@ async function load(score,newId,source=''){
     catch(e){warn('未能读取伴随音轨，仍可播放示范琴。')}
   }
 }
+// Featured studies: 0–3 are the guitar studies, an instrument id is that
+// instrument's featured song.
+const studyKey=k=>/^\d$/.test(String(k))?+k:String(k)
+function builtin(k){return typeof k==='number'?demo(k):featuredSong(k)}
 function study(i=3,choose=false){
-  if(!Number.isInteger(i)||!demoNames[i])i=3
+  i=studyKey(i)
+  if(typeof i==='number'?!demoNames[i]:!featured[i])i=3
   save()
   const d=get('study'+i,null)
-  if(choose)mode=i===3?'strum':'finger'
-  load(d&&validDoc(d)?d:demo(i),'demo')
+  if(choose)mode=i===3?'strum':typeof i==='number'?'finger':Object.keys(INSTRUMENTS[i].modes)[0]
+  load(d&&validDoc(d)?d:builtin(i),'demo')
+}
+function setInstrument(idName){
+  useInstrument(idName)
+  document.body.dataset.inst=INST.id
+  player.tone=prefs.tones[INST.id]||(INST.id==='guitar'?prefs.tone:INST.tone)
+  if(!INST.tones[player.tone])player.tone=INST.tone
+  $('#modes').innerHTML=Object.entries(MODES).map(([k,v])=>'<button data-mode="'+k+'">'+icon(INST.modeIcons[k]||'music-2',19)+esc(v)+'</button>').join('')
+  $('#instrument').innerHTML=icon(INST.id==='guitar'?'guitar':INST.id,18)+'<span>'+esc(INST.name)+'</span>'+icon('chevron-down',14)
+  $('#sheetName').textContent=INST.sheet
+  by('tune').hidden=INST.kind==='keys'
+  by('exhibit').hidden=INST.id!=='guitar'
+  $('#legendNow').textContent=INST.kind==='keys'?'右手':'当前按指'
+  $('#legendNext').textContent=INST.kind==='keys'?'左手':'下一手'
+  board?.resize()
 }
 function render(){
   if(!doc)return
   prevIndex=-2;prevBeat=prevChord=prevSegment=prevBar=-2;lastClock=''
   $('#title').textContent=doc.title
   $('#title').title=doc.title
-  $('#coach').hidden=!(doc.builtin&&doc.study===3)
-  $('.album').innerHTML=cover(doc.builtin?doc.study:-1)
+  $('#coach').hidden=!(doc.builtin&&(doc.study===3||typeof doc.study==='string'))
+  $('#coach').textContent=doc.arrangement||'副歌练习版'
+  $('.album').innerHTML=cover(doc.builtin?(doc.cover??doc.study):-1)
   const key=String(doc.key||'').replace(/m$/,'')
-  $('#meta').innerHTML=[doc.capo?esc(transpose(String(doc.key||''),-doc.capo))+' 指法':esc(key)+(String(doc.key).endsWith('m')?' 小调':' 大调'),doc.bpm+' BPM',doc.meter+'/4',doc.capo?'夹 '+doc.capo+' 品':'标准调弦'].join('<b></b>')
+  $('#meta').innerHTML=[INST.kind!=='fret'?esc(INST.name):'',doc.capo?esc(transpose(String(doc.key||''),-doc.capo))+' 指法':esc(key)+(String(doc.key).endsWith('m')?' 小调':' 大调'),doc.bpm+' BPM',doc.meter+'/4',doc.capo?'夹 '+doc.capo+' 品':INST.id==='guitar'?'标准调弦':esc(INST.tuning)].filter(Boolean).join('<b></b>')
   $('#duration').textContent=fmt(doc.duration)
   $$('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode===mode);b.setAttribute('aria-pressed',b.dataset.mode===mode)})
   $('#pulses').innerHTML='<b></b>'.repeat(doc.meter)
@@ -161,11 +209,12 @@ function render(){
   $('#edit').classList.toggle('active',editing)
   by('undo').disabled=!undoStack.length
   by('redo').disabled=!redoStack.length
-  const unclear=track.filter(e=>!e.suggested&&(e.omitted||e.notes.some(n=>n.c<.54))).length
+  const unclear=doc.builtin?0:track.filter(e=>!e.suggested&&(e.omitted||e.notes.some(n=>n.c<.54))).length
   $('#contextText').innerHTML=editing?'<small>点数字修改 · 点弦线加音</small><button data-do="undo" class="gold">撤销</button>':
-    mode==='strum'?'<span>建议扫弦</span><button data-do="pattern">'+esc(strumNames[doc.pattern||'folk'])+icon('chevron-down',14)+'</button>':
+    mode==='strum'?'<span>'+(INST.kind==='keys'?'伴奏织体':'建议扫弦')+'</span><button data-do="pattern">'+esc((INST.kind==='keys'?pianoNames:strumNames)[doc.pattern||'folk'])+icon('chevron-down',14)+'</button>':
     (doc.warning?'<button class="review" data-do="warning">'+icon('triangle-alert',14)+'参考编配</button>':'')+
     (unclear?'<button class="review" data-do="review" title="跳到下一个待复核音">'+icon('scan-line',15)+unclear+' 处待核对</button>':'')+
+    (doc.builtin?'':'<button data-do="ai" title="用你的 AI 密钥复核调性、和弦与误识别音">'+icon('sparkles',15)+'AI 校对</button>')+
     '<button data-do="noteHelp" title="查看左右手指法和技巧符号">'+icon('hand',15)+'指法说明</button>'
   timeline.set(doc,track)
   tick()
@@ -197,11 +246,13 @@ function tick(frame=false){
     const ev=track[idx],ns=ev.notes
     const addName=n=>({...n,name:pitch(midi(n,doc.capo),false)})
     const next=track[idx+1]
-    const sweep=mode==='strum'&&ev.suggested
+    const sweep=mode==='strum'&&ev.suggested&&INST.kind==='fret'
     const leftGrip=sweep?shape(nameChord(doc.chords[ch]),doc.easy):ns
     const future=sweep?(doc.chords[ch+1]?shape(nameChord(doc.chords[ch+1]),doc.easy):[]):(next?.notes||[])
-    neck.set(leftGrip.map(addName),future.map(addName),{...prefs,capo:doc.capo,strike:ns,tech:ev.tech,reduced:media.matches},frame&&player.playing)
-    const left=ns.map(n=>n.s+' 弦 '+(n.f?n.f+' 品':'空弦'))
+    neck.set(leftGrip.map(addName),future.map(addName),{...prefs,capo:doc.capo,strike:ns,tech:ev.tech,bow:idx%2?-1:1,reduced:media.matches},frame&&player.playing)
+    const left=INST.kind==='keys'?ns.map(n=>pitch(n.k)):ns.map(n=>stringName(n.s)+' '+(n.f?n.f+(INST.kind==='bow'?'':' 品'):'空弦'))
+    if(INST.kind!=='fret')handTips(ev,idx)
+    else{
     const tip=sweep?'保持 '+nameChord(doc.chords[ch])+' 手型':left.length>2?'按 '+nameChord(doc.chords[ch])+' · '+ns.map(n=>n.s).join('、')+' 弦':left.join(' + ')
     $('#leftTip').innerHTML=esc(tip)+(ns.length===1&&ns[0].f&&ns[0].finger?'<em>'+FINGERS[ns[0].finger]+'</em>':'')
     if(ev.tech==='↓'||ev.tech==='↑'){
@@ -212,9 +263,11 @@ function tick(frame=false){
       const fingers=rightFingers(ns)
       $('#rightTip').innerHTML=fingers.map(f=>'<b>'+f+'</b>').join('')+'<em>'+(ev.tech?esc(TECH[ev.tech]):!fingers.length?'多弦齐奏或扫弦':ns.length>1?'同时拨弦':({P:'拇指',I:'食指',M:'中指',A:'无名指'})[fingers[0]])+'</em>'
     }
+    }
     $('#stage').setAttribute('aria-label',left.join('，'))
     prevIndex=idx
   }
+  if(neck?.time)neck.time(t)
   if(!frame){
     const running=player.playing||waiting
     $('#play').innerHTML=icon(running?'pause':'play',25);$('#play').classList.toggle('is-playing',running)
@@ -223,13 +276,28 @@ function tick(frame=false){
     for(const [k,active] of Object.entries({metronome:player.click,loop:!!player.loop,loopMenu:!!player.loop,listen:waiting})){
       by(k).classList.toggle('active',active);by(k).setAttribute('aria-pressed',active)
     }
-    $('#source').innerHTML=icon('headphones',18)+sources[player.source]+icon('chevron-up',14)
+    $('#source').innerHTML=icon('headphones',18)+esc(srcName(player.source))+icon('chevron-up',14)
     by('mute').innerHTML=icon(player.level?'volume-2':'volume-x',18)
     $('#volume').value=player.level*100;$('#volume').style.setProperty('--fill',player.level*100+'%')
     $('#listener').hidden=!waiting;$('#contextText').hidden=waiting
     if(waiting)target()
   }
   timeline.update({t,index:idx,loop:player.loop,edit:editing,showPicking:prefs.picking})
+}
+function handTips(ev,idx){
+  const ns=ev.notes
+  if(INST.kind==='keys'){
+    const hand=h=>{
+      const xs=ns.filter(n=>n.h===h).sort((a,b)=>a.k-b.k)
+      return xs.length?xs.map(n=>'<b>'+esc(pitch(n.k))+'</b>').join('')+'<em>'+xs.map(n=>n.finger||'·').join(' ')+' 指</em>':'<em>休止</em>'
+    }
+    $('#leftTip').innerHTML=hand('L');$('#rightTip').innerHTML=hand('R')
+    return
+  }
+  const n=ns.reduce((a,b)=>midi(a)>midi(b)?a:b)
+  $('#leftTip').innerHTML=ns.map(n=>esc(stringName(n.s))+' · '+(n.f?FINGERS[n.finger]||'':'空弦')).join(' + ')+'<em>'+esc(pitch(midi(n)))+'</em>'
+  const down=idx%2===0
+  $('#rightTip').innerHTML='<b>'+(down?'⊓ 下弓':'∨ 上弓')+'</b><em>'+(ns.length>1?'双音 · 同时拉两根弦':'弓根到弓尖，均匀拉满')+'</em>'
 }
 function pause(){
   if(waiting)stopListen()
@@ -300,7 +368,7 @@ function closeExhibit(){
   modal.classList.remove('exhibit')
 }
 function exhibit(){
-  if(!neck.model){toast('当前三维模型尚未就绪。');return}
+  if(!guitarNeck?.model){toast('当前三维模型尚未就绪。');return}
   pause()
   dialog('暮汐   /   木吉他',
     '<div class="exhibitWindow"><canvas id="entire" aria-label="拖动旋转吉他，滚轮缩放，双击复位"></canvas>'+
@@ -308,7 +376,7 @@ function exhibit(){
     '<div class="line viewerBar"><div id="focusViews">'+options('focusModel',{whole:'整琴',head:'琴头',neck:'指板',body:'琴身',bridge:'琴桥'},'whole')+'</div><div class="opts">'+btn('turn','旋转','rotate-ccw')+btn('separate','分解','rows-3')+btn('wire','线框','hash')+'</div></div>'+
     hint('按住鼠标拖动查看不同角度，滚轮缩放。双击回到整琴。'),true)
   modal.classList.add('exhibit')
-  instrument=new Instrument($('#entire'),neck)
+  instrument=new Instrument($('#entire'),guitarNeck)
 }
 function dismiss(){
   closeExhibit()
@@ -372,13 +440,15 @@ function openImport(){
   pause()
   dialog('导入扒谱',
     '<div class="choices">'+
-    row('importMode','完整歌曲','audio-lines','先分离吉他，保留原声与去吉他伴奏。处理需要一些时间。','data-n="mix"',prefs.analysis==='mix')+
-    row('importMode','清晰吉他','guitar','推荐用于独奏、指弹录音和吉他教学片段，直接识别。','data-n="direct"',prefs.analysis==='direct')+
+    line('扒成哪种乐器',options('importAs',Object.fromEntries(ORDER.map(k=>[k,INSTRUMENTS[k].name])),importAs(),'segBtns'))+
+    row('importMode','完整歌曲','audio-lines','先分离出'+INSTRUMENTS[importAs()].stem+'声部，保留原声与伴奏。处理需要一些时间。','data-n="mix"',prefs.analysis==='mix')+
+    row('importMode','清晰独奏','music-2','推荐用于独奏、教学片段和单件乐器录音，直接识别，速度最快。','data-n="direct"',prefs.analysis==='direct')+
     '</div>'+cut+'<h2>只扒想练的一段</h2>'+hint('起止位置支持分秒或秒数。留空处理全曲，每次最长 20 分钟。')+
     '<div class="line twoFields"><label>从 '+field('startTime',pendingImport.start?fmt(pendingImport.start,true):'','placeholder="00:00"')+'</label><label>到 '+field('endTime',pendingImport.end?fmt(pendingImport.end,true):'','placeholder="曲末"')+'</label></div>'+formError+
     suggestion('选项会记住音频类型，时间范围只用于本次导入。歌曲保存在本机，可随时改谱。')+
     foot('importPick','选择音频或视频',btn('dismiss','取消')))
 }
+const importAs=()=>INSTRUMENTS[prefs.importAs]?prefs.importAs:INST.id
 function chooseFile(){
   const start=parseTime(val('startTime')),end=parseTime(val('endTime'))
   if(!Number.isFinite(start+end)||start<0||start>86400||end&&end-start<.25||end-start>1200){err('请确认结束位置在起点之后，且时长不超过 20 分钟。');return}
@@ -387,26 +457,33 @@ function chooseFile(){
 }
 function analyze(filename){
   pause();busyFile=filename;progress=true
-  dialog('正在扒谱','<div class="job"><div class="jobIcon">'+icon('audio-waveform',29)+'</div><div class="grow"><h3 class="ellipsis">'+esc(filename)+'</h3><small class="muted">'+(prefs.analysis==='mix'?'完整歌曲 · 提取吉他声部':'清晰吉他 · 直接分析')+'</small></div></div>'+
+  dialog('正在扒谱','<div class="job"><div class="jobIcon">'+icon('audio-waveform',29)+'</div><div class="grow"><h3 class="ellipsis">'+esc(filename)+'</h3><small class="muted">'+(prefs.analysis==='mix'?'完整歌曲 · 提取'+INSTRUMENTS[importAs()].stem+'声部':'清晰独奏 · 直接分析')+' · '+INSTRUMENTS[importAs()].name+'</small></div></div>'+
     '<div id="progress"><b></b></div><div class="line"><span id="phase">启动本地分析引擎</span><b class="gold" id="percent">0%</b></div>'+
     hint('完成后会自动打开六线谱。橙色小点表示需要你听一听的地方。')+
     '<div class="btns">'+btn('cancel','取消分析')+'</div>',false,true)
   priorJob=Array.from(modal.children).slice(1).map(el=>el.outerHTML).join('')
-  send('analyze',{mode:prefs.analysis,...pendingImport})
+  send('analyze',{mode:prefs.analysis,instrument:importAs(),...pendingImport})
   pendingImport={start:0,end:0}
 }
 let archiveView=false
+function coachTip(){
+  if(INST.kind==='keys')return ({finger:'双手版先分手练：右手唱旋律，左手按 1-5-8 分解和弦。两手都稳了再合手。',lead:'右手旋律跟着下落音符走，指法数字写在音符底部。',strum:'伴奏织体由和弦生成，左手低音落在每小节第一拍。'})[mode]
+  if(INST.kind==='bow')return '先空弦长弓找稳音色，再加左手。指位谱的数字是手指，0 是空弦；上方简谱方便视唱。'
+  if(INST.id==='ukulele')return ({strum:'右手食指下扫用指甲，上扫用指肚，手腕放松。点和弦可看四弦按法。',finger:'拇指管 4、3 弦，食指和中指管 2、1 弦。',lead:'单音版保留主旋律，适合先唱再弹。'})[mode]
+  return ({finger:'指弹版把旋律和低音分给不同琴弦。先试单音，再加上拇指低音。',strum:'下扫由粗弦到细弦，上扫只带过最细的三根弦。点主界面上的和弦可查看按法。',lead:'单音版保留上声部，先按指板记住每一拍的落点。'})[mode]
+}
 function coach(){
   pause()
   const j=currentSegment(),seg=doc.segments[j],[a,b]=segRange(j)
   const labels=doc.chords.filter(c=>c.t>=a-.001&&c.t<b-.001).map(nameChord)
   if(!labels.length||doc.chords[currentChord()].t<a-.01)labels.unshift(nameChord(doc.chords[floorIdx(doc.chords,a)]))
-  const advice=doc.capo===1?seg.tip:'夹位已改变，请按指板所示的新把位练习。'
+  const guitar=doc.study===3
+  const advice=guitar?(doc.capo===1?seg.tip:'夹位已改变，请按指板所示的新把位练习。'):seg.tip
   dialog('分段练习 · '+seg.name,
-    '<div class="coachCover"><span>'+cover(3)+'</span><div><h3>'+esc(doc.title)+'</h3><small>孙燕姿原唱 · 参考李荣浩版调性</small></div></div>'+
-    hint('本地吉他示范，由弦境重新编配。原始练法为 G 指法，夹 1 品，实际音高为 A♭。')+
+    '<div class="coachCover"><span>'+cover(doc.cover??3)+'</span><div><h3>'+esc(doc.title)+'</h3><small>'+esc(guitar?'孙燕姿原唱 · 参考李荣浩版调性':(doc.sub||'')+' · '+INST.name)+'</small></div></div>'+
+    hint(guitar?'本地吉他示范，由弦境重新编配。原始练法为 G 指法，夹 1 品，实际音高为 A♭。':doc.credit||'')+
     '<div class="coachChords">'+labels.slice(0,8).map(esc).join(' <i>→</i> ')+'</div><p>'+esc(advice||'先练熟每次和弦转换，再开节拍器跟弹。')+'</p>'+
-    hint(({finger:'指弹版把旋律和低音分给不同琴弦。先试单音，再加上拇指低音。',strum:'下扫由粗弦到细弦，上扫只带过最细的三根弦。点主界面上的和弦可查看按法。',lead:'单音版保留上声部，先按指板记住每一拍的落点。'})[mode])+
+    hint(coachTip())+
     '<div class="btns">'+btn('dismiss','返回')+btn('practiceSection','以 0.75× 循环本段','repeat','primary','data-n="'+j+'"')+'</div>')
 }
 function openLibrary(){
@@ -420,13 +497,14 @@ function listLibrary(term){
   $('#modalTitle').textContent=archiveView?'已归档的曲目':'我的曲库'
   by('archives').innerHTML=icon(archiveView?'arrow-left':'archive',16)+(archiveView?'返回曲库':'查看归档')
   const match=name=>String(name).toLowerCase().includes(term.trim().toLowerCase())
-  const studies=[3,0,1,2].map(k=>{const local=get('study'+k);return [local&&validDoc(local)?local:demoNames[k],k]}).filter(([d,k])=>match(d.title)||k===3&&match('孙燕姿 李荣浩 副歌'))
+  const studies=[3,'piano','violin','ukulele',0,1,2].map(k=>{const local=get('study'+k);return [local&&validDoc(local)?local:typeof k==='number'?demoNames[k]:featured[k],k]})
+    .filter(([d,k])=>match(d.title)||match(d.sub||'')||match(INSTRUMENTS[typeof k==='number'?'guitar':k].name)||k===3&&match('孙燕姿 李荣浩 副歌'))
   const songs=library.filter(d=>match(d.title))
   $('#books').innerHTML=(!archiveView&&studies.length?'<div class="title2">精选练习</div><div class="bookGrid">'+studies.map(([d,k])=>
-    '<button data-do="study" data-n="'+k+'" class="book book'+k+(id==='demo'&&doc.study===k?' current':'')+'"><span class="bookArt">'+cover(k)+'</span><strong class="ellipsis">'+esc(d.title)+'</strong><small>'+(k===3?'副歌练习版':'原创')+' · '+d.bpm+' BPM</small></button>'
+    '<button data-do="study" data-n="'+k+'" style="--tone:'+TONE[typeof k==='number'?'guitar':k]+'" class="book book'+k+(id==='demo'&&doc.study===k?' current':'')+'"><span class="bookArt">'+cover(typeof k==='number'?k:COVER[k])+'</span><strong class="ellipsis">'+esc(d.title)+'</strong><small>'+esc(INSTRUMENTS[typeof k==='number'?'guitar':k].name)+' · '+(k===3?'副歌练习版':typeof k==='number'?'原创':esc(d.sub||'练习版'))+' · '+d.bpm+' BPM</small></button>'
   ).join('')+'</div>':'')+
-  '<div class="title2">'+(archiveView?'已归档':'本地导入')+' · '+songs.length+'</div><div class="scroller">'+(songs.length?songs.map(s=>archiveView?row('restore',s.title,'archive-restore','点击恢复到曲库 · '+fmt(s.duration),'data-n="'+esc(s.id)+'"'):'<div class="entry">'+row('open',s.title,'file-music',fmt(s.duration)+'  ·  '+s.bpm+' BPM'+(s.saved?'  ·  '+s.saved:''),'data-n="'+esc(s.id)+'"',s.id===id)+btn('confirmArchive','','archive','','data-n="'+esc(s.id)+'" title="移出曲库"')+'</div>').join(''):
-    hint(term?'没有找到这首曲子。':archiveView?'这里还没有归档。':'把一段木吉他录音或视频拖进窗口，即可生成你的第一首谱。'))+'</div>'
+  '<div class="title2">'+(archiveView?'已归档':'本地导入')+' · '+songs.length+'</div><div class="scroller">'+(songs.length?songs.map(s=>archiveView?row('restore',s.title,'archive-restore','点击恢复到曲库 · '+fmt(s.duration),'data-n="'+esc(s.id)+'"'):'<div class="entry">'+row('open',s.title,INSTRUMENTS[s.instrument]&&s.instrument!=='guitar'?s.instrument:'file-music',(INSTRUMENTS[s.instrument]?INSTRUMENTS[s.instrument].name+'  ·  ':'')+fmt(s.duration)+'  ·  '+s.bpm+' BPM'+(s.saved?'  ·  '+s.saved:''),'data-n="'+esc(s.id)+'"',s.id===id)+btn('confirmArchive','','archive','','data-n="'+esc(s.id)+'" title="移出曲库"')+'</div>').join(''):
+    hint(term?'没有找到这首曲子。':archiveView?'这里还没有归档。':'把一段演奏录音或视频拖进窗口，即可生成你的第一首谱。'))+'</div>'
 }
 function archiveDialog(el){
   const s=library.find(d=>d.id===dataKey(el));if(!s)return
@@ -435,10 +513,10 @@ function archiveDialog(el){
 }
 function exportMenu(){
   pause();save()
-  let opts=[['fretflow','弦境工程','archive','各练法的当前琴谱与可用音轨'],['pdf','PDF 六线谱','file-text','A4 可打印琴谱'],['mid','MIDI','music-2','保留节拍、起音和音高'],['musicxml','MusicXML','file-music','带弦号与品位的制谱文件'],['txt','纯文本六线谱','align-justify','适合复制到笔记或分享']]
+  let opts=[['fretflow','弦境工程','archive','各练法的当前琴谱与可用音轨'],['pdf','PDF '+INST.sheet,'file-text','A4 可打印琴谱'],['mid','MIDI','music-2','保留节拍、起音和音高'],['musicxml','MusicXML','file-music',INST.kind==='keys'?'双手大谱表与指法':INST.kind==='bow'?'五线谱与小提琴指法':'带弦号与品位的制谱文件'],['txt','纯文本'+INST.sheet,'align-justify','适合复制到笔记或分享']]
   if(!doc.builtin&&id!=='demo'){
     opts.push(['original','原声音轨','audio-lines','MP3'])
-    if(doc.stem)opts.push(['guitar','吉他分轨','guitar','MP3'],['backing','去吉他伴奏','mic-vocal','MP3'])
+    if(doc.stem)opts.push(['guitar',srcName('guitar'),'audio-lines','MP3'],['backing',srcName('backing'),'mic-vocal','MP3'])
   }
   dialog('导出 · '+MODES[mode],'<div class="scroller">'+opts.map(([k,t,s,d])=>row('doExport',t,s,d,'data-n="'+k+'"')).join('')+'</div>'+hint('琴谱导出当前练法。工程保留所有练法，方便下次接着练。'))
 }
@@ -459,8 +537,9 @@ function songPanel(){
     line('调性',select('tonality',keyNames,doc.key))+line('拍号',select('meter',{2:'2 / 4',3:'3 / 4',4:'4 / 4',6:'6 / 4'},doc.meter))+
     line('每分钟拍数','<div class="opts">'+btn('halve','½')+number('bpm',doc.bpm,20,360,.1)+btn('twice','×2')+btn('tap','点按测速')+'</div>')+
     line('首拍位置','<div class="opts">'+field('offset',fmt(doc.offset,true),'style="width:104px"')+btn('onBeat','对齐播放线')+'</div>')+
-    cut+line('变调夹',select('capo',Object.fromEntries(Array.from({length:13},(_,k)=>[k,k?'第 '+k+' 品':'不使用'])),doc.capo))+
-    '<div class="hint">标准调弦 E₂ A₂ D₃ G₃ B₃ E₄ · '+(recommend?'弹唱建议夹在 '+recommend+' 品，可减少大横按。':'这首曲子适合用原位和弦练习。')+'</div>'+
+    (INST.kind==='fret'?cut+line('变调夹',select('capo',Object.fromEntries(Array.from({length:INST.capo+1},(_,k)=>[k,k?'第 '+k+' 品':'不使用'])),doc.capo))+
+    '<div class="hint">'+esc(INST.tuning)+' · '+(recommend?'弹唱建议夹在 '+recommend+' 品，可减少大横按。':'这首曲子适合用原位和弦练习。')+'</div>':'<input type="hidden" id="capo" value="0">'+hint(INST.tuning))+
+    (doc.credit?hint(doc.credit):'')+
     hint('改拍会更新扫弦节奏。变调夹保持原调并重新排指，超出音域的低音会省去。更换夹位会覆盖各模式改谱，可撤销。')+formError+
     foot('applySong','保存修改',(id==='demo'?btn('resetStudy','还原练习曲'):'')+btn('dismiss','取消')))
 }
@@ -475,7 +554,7 @@ function applySong(){
   if(!title||!Number.isFinite(offset)||offset<0||offset>=doc.duration-.05||!Number.isFinite(bpm)||bpm<20||bpm>360)return err('请检查曲名、首拍位置和拍速范围（20 至 360）。')
   const grid=bpm!==doc.bpm||Math.abs(offset-doc.offset)>.006||meter!==doc.meter
   const change=capo!==doc.capo
-  if(change&&mode!=='strum'&&!doc.notes.some(n=>n[1]>=40+capo&&n[1]<=86))return err('这个夹位无法弹出当前音区，请降低夹位。')
+  if(change&&mode!=='strum'&&!doc.notes.some(n=>n[1]>=INST.low+capo&&n[1]<=INST.high-2))return err('这个夹位无法弹出当前音区，请降低夹位。')
   remember()
   Object.assign(doc,{title,bpm,meter,capo,key})
   if(grid){doc.offset=offset;delete doc.tracks.strum}
@@ -585,24 +664,33 @@ function markB(){
   setLoop(markerA,player.t)
 }
 function diagram(name){
-  const notes=shape(name,doc.easy),low=Math.min(...notes.map(n=>n.f||99)),high=Math.max(...notes.map(n=>n.f))
+  if(INST.kind==='keys')return keyDiagram(name)
+  if(INST.kind==='bow'){
+    const {pcs}=chordTones(name)
+    const flat=/^[A-G]b|^F(?!#)/.test(name)||/m/.test(name)&&/^(C|D|G|F)/.test(name)
+    const spell=p=>flat?['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'][p]:pitch(p,false)
+    return '<div class="keyDiagram">'+pcs.map(p=>'<b class="gold" style="margin:0 6px">'+esc(spell(p))+'</b>').join('')+'</div><small class="muted">和弦音 · 适合练习分解琶音</small>'
+  }
+  const notes=shape(name,doc.easy),N=STRINGS,step=105/(N-1)
+  if(!notes.length)return ''
+  const low=Math.min(...notes.map(n=>n.f||99)),high=Math.max(...notes.map(n=>n.f))
   const start=high>5?Math.max(1,low):1
   const parts=['<svg width="162" height="155" viewBox="0 0 162 155" class="diagram" aria-label="'+esc(name)+' 指法图" fill="none">']
   const label=(x,y,v,c,size=12)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" dominant-baseline="central" font-size="'+size+'" font-weight="700" fill="'+c+'">'+v+'</text>'
   if(start>1)parts.push(label(13,37,start+'fr','#c6c6c6',10))
+  const X=s=>31+(N-s)*step
   for(let finger=1;finger<=4;finger++){
     const held=notes.filter(n=>n.finger===finger)
     if(held.length<2)continue
     const y=26+(held[0].f-start+.5)*21
-    const a=31+(6-held[0].s)*21,b=31+(6-held.at(-1).s)*21
-    parts.push('<path d="M'+a+' '+y+'H'+b+'" stroke="#ebbb72" stroke-width="12" opacity=".56" stroke-linecap="round"/>')
+    parts.push('<path d="M'+X(held[0].s)+' '+y+'H'+X(held.at(-1).s)+'" stroke="#ebbb72" stroke-width="12" opacity=".56" stroke-linecap="round"/>')
   }
-  for(let i=0;i<=5;i++){
-    const x=31+i*21
-    parts.push('<path d="M31 '+(26+i*21)+'h105M'+x+' 26v105" stroke="#a4abb3" stroke-width=".86"/>')
-    if(start===1&&i===0)parts.push('<path d="M30 26h107" stroke="#eee1c7" stroke-width="4"/>')
-    const n=notes.find(n=>n.s===6-i)
-    parts.push(label(x,144,6-i,'#98a1ac',10))
+  for(let i=0;i<=5;i++)parts.push('<path d="M31 '+(26+i*21)+'h105" stroke="#a4abb3" stroke-width=".86"/>')
+  if(start===1)parts.push('<path d="M30 26h107" stroke="#eee1c7" stroke-width="4"/>')
+  for(let s=N;s>=1;s--){
+    const x=X(s)
+    parts.push('<path d="M'+x+' 26v105" stroke="#a4abb3" stroke-width=".86"/>',label(x,144,s,'#98a1ac',10))
+    const n=notes.find(n=>n.s===s)
     if(!n||!n.f)parts.push(label(x,12,!n?'×':'○',!n?'#aeaca7':'#f2cc8e'))
     else{
       const y=26+(n.f-start+.5)*21
@@ -611,12 +699,20 @@ function diagram(name){
   }
   return parts.join('')+'</svg>'
 }
+function keyDiagram(name){
+  const ks=[...shape(name),...shape(name).length?[]:[]].map(n=>n.k),lo=Math.min(...ks)-((Math.min(...ks)%12)+12)%12,hi=lo+23
+  const whites=[];for(let p=lo;p<=hi;p++)if(!isBlack(p))whites.push(p)
+  const w=13,parts=['<svg width="'+(whites.length*w+2)+'" height="70" viewBox="0 0 '+(whites.length*w+2)+' 70" class="diagram keyDiagram">']
+  whites.forEach((p,i)=>parts.push('<rect x="'+(1+i*w)+'" y="1" width="'+(w-1)+'" height="66" rx="2" fill="'+(ks.includes(p)?'var(--gold)':'#f3efe6')+'"/>'))
+  for(let p=lo;p<=hi;p++)if(isBlack(p)){const i=whites.indexOf(p-1);parts.push('<rect x="'+(1+i*w+w*.62)+'" y="1" width="'+(w*.72)+'" height="40" rx="1.5" fill="'+(ks.includes(p)?'var(--gold)':'#1a1b1f')+'"/>')}
+  return parts.join('')+'</svg><small class="muted" style="display:block">'+ks.map(k=>esc(pitch(k))).join(' · ')+'</small>'
+}
 function chordPanel(el){
   pause()
   const k=currentChord(),c=doc.chords[k],name=nameChord(c)
   const next=nameChord(doc.chords[k+1])
   panel('chord',el,'和弦指法','<div class="line chords"><div><b class="gold">'+esc(name)+'</b>'+diagram(name)+'</div>'+(doc.chords[k+1]?'<div><b>'+esc(next)+'</b>'+diagram(next)+'</div>':'')+'</div>'+
-    hint('从左到右为 6 至 1 弦。○ 为空弦，× 不弹，圆点内为左手指号。')+
+    hint(INST.kind==='fret'?'从左到右为 '+STRINGS+' 至 1 弦。○ 为空弦，× 不弹，圆点内为左手指号。':INST.kind==='keys'?'右手常用 1-3-5 指按三和弦，左手弹根音和五度。':'小提琴以旋律为主，和弦音可用于练习分解琶音。')+
     (doc.capo?hint('夹 '+doc.capo+' 品 · 实际和弦 '+c.name):'')+cut+
     line('当前和弦',select('chName',Object.fromEntries([...new Set([name,...chordChoices])].map(k=>[k,k])),name))+
     hint('校正和弦会更新弹唱编配。可用 Ctrl + Z 撤销。')+
@@ -634,6 +730,10 @@ function saveChord(insert=false){
   hide();changeGrid();toast('和弦已更新')
 }
 function pattern(el){
+  if(INST.kind==='keys'){
+    panel('pattern',el,'伴奏织体',Object.entries(pianoNames).map(([k,v])=>row('setPattern',v,'piano',({ballad:'左手 1-5-8-10 分解，右手每小节一次柱式',folk:'左手八分分解，右手在一、四拍补和弦',simple:'双手在每拍按柱式和弦',light:'切分节奏，强拍落在 1 与 3 拍',waltz:'低音 · 和弦 · 和弦'})[k],'data-n="'+k+'"',(doc.pattern||'folk')===k)).join('')+hint('伴奏根据和弦生成，换织体会重新生成伴奏谱。'),330)
+    return
+  }
   panel('pattern',el,'弹唱节奏',
     Object.entries(strumNames).map(([k,v])=>row('setPattern',v,'guitar',({ballad:'↓ · ↓ ↑ ↓ · ↓ ·  /  ↓ · ↓ ↑ ↓ ↑ ↓ ·',folk:'↓ · ↓ ↑ · ↑ ↓ ↑',simple:'↓ · ↓ · ↓ · ↓ ·',light:'↓ · · ↑ ↓ · · ↑',waltz:'低音 · 高音 · 高音'})[k],'data-n="'+k+'"',(doc.pattern||'folk')===k)).join('')+
     cut+line('简化常见大横按','<input type="checkbox" id="easy" '+(doc.easy?'checked':'')+'>')+
@@ -644,11 +744,20 @@ function pattern(el){
 
 function editableNote(i,s){
   const e=track[i]
-  return e?.notes.find(n=>n.s===s)
+  return e?.notes.find(n=>INST.kind==='keys'?n.k===s:n.s===s)
 }
 function writeNote(i,s,f){
   const ev=track[i]
-  if(!ev||f+doc.capo>22||s<1||s>6)return toast('该位置超出指板范围。')
+  if(INST.kind==='keys'){
+    if(!ev)return
+    remember()
+    let n=editableNote(i,s)
+    if(!n){n={k:s,h:s>=60?'R':'L',d:60/doc.bpm};ev.notes.push(n)}
+    n.c=1;delete n.finger;delete ev.suggested
+    ev.notes.sort((a,b)=>a.k-b.k);pianoFingers([ev])
+    changedTrack();player.preview(ev);neck.pluck([n]);return
+  }
+  if(!ev||f+doc.capo>FRETS||s<1||s>STRINGS)return toast('该位置超出指板范围。')
   remember()
   let n=editableNote(i,s)
   if(n){n.f=f;n.c=1;n.finger=null}
@@ -666,7 +775,8 @@ function insertAt(t,s,f,event){
   }else{
     remember()
     i=next
-    const e={t,notes:assignFingers([{s,f,c:1,d:Math.min(60/doc.bpm,doc.duration-t)}])}
+    const d=Math.min(60/doc.bpm,doc.duration-t)
+    const e=INST.kind==='keys'?pianoFingers([{t,notes:[{k:s,h:s>=60?'R':'L',c:1,d}]}])[0]:{t,notes:assignFingers([{s,f,c:1,d}])}
     track.splice(i,0,e)
     changedTrack()
   }
@@ -680,19 +790,20 @@ function selectNote(i,s,event){
   if(!player.playing&&!wasPlaying&&!waiting){player.preview(track[i]);neck.pluck(track[i].notes)}
   if(!editing){hide();return}
   editIndex=i;editString=s
+  if(INST.kind==='keys')return keyPopup(i,s,event)
   const e=track[i],n=editableNote(i,s)
-  const choices=Object.fromEntries(Array.from({length:6},(_,i)=>[i+1,(i+1)+' 弦 · '+pitch(OPEN[i+1]+doc.capo,false)]))
+  const choices=Object.fromEntries(Array.from({length:STRINGS},(_,i)=>[i+1,stringName(i+1)+' · '+pitch(OPEN[i+1]+doc.capo,false)]))
   const exact=[]
-  for(let string=1;string<=6;string++){
+  for(let string=1;string<=STRINGS;string++){
     const fret=midi(n)-OPEN[string]
-    if(fret<0||fret+doc.capo>22||string!==s&&editableNote(i,string))continue
-    exact.push('<button data-do="samePitch" data-n="'+string+'" data-fret="'+fret+'" class="'+(string===s?'active':'')+'">'+string+' 弦 '+(fret?fret+' 品':'空弦')+'</button>')
+    if(fret<0||fret+doc.capo>FRETS||string!==s&&editableNote(i,string))continue
+    exact.push('<button data-do="samePitch" data-n="'+string+'" data-fret="'+fret+'" class="'+(string===s?'active':'')+'">'+stringName(string)+' '+(fret?fret+(INST.kind==='bow'?' 半音':' 品'):'空弦')+'</button>')
   }
   const needsReview=!e.suggested&&(e.omitted||e.notes.some(note=>note.c<.54))
   const coords=event?{x:event.clientX+18,y:event.clientY+16}:null
   if(coords&&coords.x+352>innerWidth)coords.x=event.clientX-364
   panel('notes',$('#edit'),'修改音符 · '+pitch(midi(n,doc.capo)),
-    '<div class="line">'+select('string',choices,s)+'<span>品位</span>'+number('fret',n.f,0,22-doc.capo)+'</div>'+
+    '<div class="line">'+select('string',choices,s)+'<span>'+(INST.kind==='bow'?'半音':'品位')+'</span>'+number('fret',n.f,0,FRETS-doc.capo)+'</div>'+
     (exact.length>1?'<div class="alternates"><small>同音换弦</small><div class="opts">'+exact.join('')+'</div></div>':'')+
     line('左手指法',select('finger',{'auto':'自动分配',1:'1 · 食指',2:'2 · 中指',3:'3 · 无名指',4:'4 · 小指'},n.finger||'auto'))+
     line('技巧',select('tech',TECH,e.tech||''))+
@@ -704,9 +815,35 @@ function selectNote(i,s,event){
     343,coords)
   $('#fret').select()
 }
+function keyPopup(i,k,event){
+  const e=track[i],n=editableNote(i,k)
+  const coords=event?{x:event.clientX+18,y:event.clientY+16}:null
+  if(coords&&coords.x+352>innerWidth)coords.x=event.clientX-364
+  const keys=Object.fromEntries(Array.from({length:61},(_,j)=>[36+j,pitch(36+j)]))
+  panel('notes',$('#edit'),'修改音符 · '+pitch(n.k),
+    line('音高',select('keyName',keys,n.k))+line('手',select('hand',{R:'右手',L:'左手'},n.h))+
+    line('指法',select('finger',{auto:'自动分配',1:'1 · 拇指',2:'2 · 食指',3:'3 · 中指',4:'4 · 无名指',5:'5 · 小指'},n.finger||'auto'))+
+    line('整组起音',field('noteStart',fmt(e.t,true),'style="width:105px"')+btn('snap','对齐拍点','','pill'))+
+    line('时值 · 秒',number('noteLength',round(n.d||60/doc.bpm),.02,30,.01))+formError+
+    '<div class="btns">'+btn('deleteNote','','trash-2','danger','title="删除该音"')+(id!=='demo'&&!doc.builtin?btn('audition','原声','headphones'):'')+btn('previewNote','试听')+btn('saveNote','确定','','primary')+'</div>',343,coords)
+}
+function readKey(){
+  const k=Number(val('keyName')),d=Number(val('noteLength')),t=parseTime(val('noteStart'))
+  if(!(d>=.02&&d<=30)||!Number.isFinite(t)||t<0||t>=doc.duration){err('请检查时值和起音位置。');return}
+  if(k!==editString&&editableNote(editIndex,k)){err('这个音已经在这一组里。');return}
+  if(track.some((e,j)=>j!==editIndex&&Math.abs(e.t-t)<.012)){err('这个位置已有一组音，请调整起音位置。');return}
+  const e=structuredClone(track[editIndex]),n=e.notes.find(n=>n.k===editString)
+  Object.assign(n,{k,h:val('hand'),d,c:1,finger:Number(val('finger'))||null})
+  if(!n.finger)delete n.finger
+  if(fmt(e.t,true)!==val('noteStart'))e.t=t
+  delete e.omitted;delete e.suggested
+  e.notes.sort((a,b)=>a.k-b.k);pianoFingers([e])
+  return e
+}
 function readNote(){
+  if(INST.kind==='keys')return readKey()
   const s=Number(val('string')),f=Number(val('fret')),d=Number(val('noteLength')),t=parseTime(val('noteStart'))
-  if(val('fret')===''||!Number.isInteger(f)||f<0||f+doc.capo>22||!(d>=.02&&d<=30)||!Number.isFinite(t)||t<0||t>=doc.duration){
+  if(val('fret')===''||!Number.isInteger(f)||f<0||f+doc.capo>FRETS||!(d>=.02&&d<=30)||!Number.isFinite(t)||t<0||t>=doc.duration){
     err('请检查品位、时值和起音位置。');return
   }
   if(s!==editString&&editableNote(editIndex,s)){err('这根弦已有音符，请换一根弦。');return}
@@ -733,7 +870,7 @@ function deleteNote(){
   const e=track[editIndex]
   if(!e)return
   if(e.notes.length===1&&track.length===1){err('请保留至少一个音。');return}
-  remember();delete e.suggested;e.notes=e.notes.filter(n=>n.s!==editString)
+  remember();delete e.suggested;const gone=editableNote(editIndex,editString);e.notes=e.notes.filter(n=>n!==gone)
   if(!e.notes.length)track.splice(editIndex,1)
   hide();changedTrack()
 }
@@ -782,19 +919,26 @@ function speedPanel(el){
 }
 function sourcePanel(el){
   const available=id==='demo'||doc.builtin?['demo']:doc.stem?['guitar','original','backing','demo']:['original','demo']
-  const info={guitar:['guitar','从歌曲中提取的吉他'],original:['audio-waveform','听原始录音核对细节'],backing:['mic-vocal','跟其他声部合奏'],demo:['music-2','按当前琴谱示范']}
-  panel('source',el,'播放音轨',available.map(k=>row('switchSource',sources[k],...info[k],'data-n="'+k+'"',k===player.source)).join('')+cut+
-    line('示范音色',options('tone',{steel:'钢弦',nylon:'尼龙弦'},player.tone,'segBtns'))+
+  const info={guitar:['audio-lines','从歌曲中提取的'+INST.stem+'声部'],original:['audio-waveform','听原始录音核对细节'],backing:['mic-vocal','跟其他声部合奏'],demo:['music-2','按当前琴谱示范']}
+  panel('source',el,'播放音轨',available.map(k=>row('switchSource',srcName(k),...info[k],'data-n="'+k+'"',k===player.source)).join('')+cut+
+    (Object.keys(INST.tones).length>1?line('示范音色',options('tone',INST.tones,player.tone,'segBtns')):'')+
     (player.source!=='demo'?line('叠加示范琴','<span id="guideText">'+Math.round(player.guide*100)+'%</span>')+range('guide',Math.round(player.guide*100)):'')+
     (doc.warning?hint(doc.warning):''),320)
 }
 function viewPanel(el){
-  panel('view',el,'指板与跟练',line('指板标记',options('label',{finger:'指号',fret:'品位',pitch:'音名'},prefs.label,'segBtns'))+
-    check('plucking','右手拨弦特写')+check('preview','预告下一手')+check('picking','谱下显示右手指法')+check('flat','正面视角')+check('mirror','左手琴 · 水平翻转')+cut+
-    row('exhibit','查看完整木吉他','guitar','旋转、拆解和线框视图')+cut+check('strict','听弹时检查多个和弦音')+hint('默认只需弹对最高音。多音检查同时听几个和弦音，适合安静环境。')+
-    (neck.fallback?hint('当前显卡不支持三维渲染，已切换到平面指板。'):''),338)
+  const guitar=INST.id==='guitar',keys=INST.kind==='keys'
+  panel('view',el,keys?'键盘与跟练':'指板与跟练',line(keys?'琴键标记':'指板标记',options('label',keys?{finger:'指法',pitch:'音名'}:{finger:'指号',fret:INST.kind==='bow'?'半音':'品位',pitch:'音名'},prefs.label,'segBtns'))+
+    (keys?'':check('plucking',INST.kind==='bow'?'琴身与弓法特写':'右手拨弦特写'))+check('preview',keys?'描出下一组琴键':'预告下一手')+(INST.kind==='fret'?check('picking','谱下显示右手指法'):'')+
+    (guitar?check('flat','正面视角')+check('mirror','左手琴 · 水平翻转')+cut+row('exhibit','查看完整木吉他','guitar','旋转、拆解和线框视图'):'')+cut+check('strict','听弹时检查多个和弦音')+hint('默认只需弹对最高音。多音检查同时听几个和弦音，适合安静环境。')+
+    (guitar&&guitarNeck?.fallback?hint('当前显卡不支持三维渲染，已切换到平面指板。'):''),338)
 }
 function noteHelp(){
+  if(INST.kind==='keys')return dialog('读卷帘谱与钢琴指法',
+    '<div class="refCards"><section><h3>卷帘与下落音符</h3>'+hint('每一行是一个琴键，色条越长音越长。上方下落的音符落到琴键时按下。主色是右手，副色是左手。')+'</section><section><h3>手指编号</h3>'+
+    PIANO_FINGERS.slice(1).map((f,i)=>line(String(i+1),'<b class="gold">'+f+'</b>')).join('')+'</section></div>'+hint('指法由音高推算，遇到大跳时提前换位，可在改谱中按你的习惯调整。'),true)
+  if(INST.kind==='bow')return dialog('读指位谱与小提琴指法',
+    '<div class="refCards"><section><h3>四根弦与指位</h3>'+hint('谱面从上到下是 E、A、D、G 弦。数字是左手手指，0 是空弦。指板上的浅色贴条是第一把位 1–4 指的位置。')+
+    FINGERS.map((f,i)=>line(String(i),'<b class="gold">'+f+'</b>')).join('')+'</section><section><h3>简谱与弓法</h3>'+hint('谱面上方是简谱，点表示高低八度。右手 ⊓ 为下弓、∨ 为上弓，跟练时交替提示。')+'</section></div>',true)
   dialog('读谱与双手指法',
     '<div class="refCards"><section><h3>左手按弦</h3>'+hint('金色为当前手位，青色虚线为下一手。指板标记可切换成指号、品位或音名。和弦图中连在一起的同号圆点表示横按。')+
     FINGERS.map((f,i)=>line(String(i),'<b class="gold">'+f+'</b>')).join('')+'</section><section><h3>右手拨弦</h3>'+
@@ -809,7 +953,7 @@ function help(){
     row('noteHelp','看懂六线谱与模拟指板','hand','点击琴弦试听，点和弦看指法图，开启改谱可加音和改品位。')+
     row('instructions','拆段、循环与听弹','repeat','波形上拖选难句。听弹模式会等你弹对再前进。')+'</div>'+cut+
     '<div class="helpGrid">'+Object.entries({'Space':'播放 / 暂停 · 听弹时跳过','← →':'逐音试听','↑ ↓':'切换乐句','D':'难句与收藏','S':'从播放线拆段','L':'循环当前乐句','[ ]':'记下 A / B 点','− +':'缩放琴谱','E':'改谱','Ctrl Z / Y':'撤销 / 重做','Ctrl O':'导入音视频','K':'节拍器','W':'听弹跟练','T':'调音器','F':'全屏','M':'静音','Esc':'关闭面板 / 退出全屏'}).map(([key,t])=>line(t,'<kbd>'+key+'</kbd>')).join('')+'</div>'+
-    hint('FretFlow 1.0 · 离线木吉他工作室 · 所有声音只在本机处理。'),true)
+    hint('弦境 FretFlow 2.0 · 吉他、钢琴、小提琴、尤克里里 · 扒谱与跟练默认全程在本机完成，只有你主动使用 AI 校对时才联网。'),true)
 }
 function instructions(){
   dialog('快速练熟一个难句','<ol class="how"><li>用波形定位。拖出一段立即设为循环，按 L 可切回正常播放。</li><li>精确拆段时，先用方向键找准音，再按 S。点击六线谱旁的乐句名，可以改名、合并或循环。</li><li>从 50% 或 75% 速度开始。勾选逐轮提速后，播放每循环一遍提速 5%，最高到原速。</li><li>戴上耳机，开启听弹，弹出提示的目标音。重复的同一个音需要重新拨弦。空格跳过，按 W 暂停，失误位置可单独复练。</li><li>遇到误判先用调音器核对。完整歌曲中吉他不够清楚时，尝试导入吉他独奏片段。</li></ol>'+foot('help','返回指南'))
@@ -826,9 +970,10 @@ function micFailure(){
 }
 async function tune(){
   if(openingMic)return
+  if(INST.kind==='keys')return toast('钢琴不需要调音器。')
   pause();hide();tuner=true
-  dialog('木吉他调音器','<div class="tuning"><span id="tuneString">请单独拨响一根弦</span><strong id="tuneName">—</strong><span id="tuneFreq">标准音 A4 · 440 Hz</span><div class="tuneBar"><i></i></div><div class="line muted"><span>偏低</span><span id="tuneDelta">等待声音</span><span>偏高</span></div></div>'+
-    '<div class="opts tuningKeys">'+[6,5,4,3,2,1].map(s=>btn('pluckOpen',pitch(OPEN[s]),'','','data-n="'+s+'"')).join('')+'</div>'+
+  dialog(INST.name+'调音器','<div class="tuning"><span id="tuneString">请单独拨响一根弦</span><strong id="tuneName">—</strong><span id="tuneFreq">标准音 A4 · 440 Hz</span><div class="tuneBar"><i></i></div><div class="line muted"><span>偏低</span><span id="tuneDelta">等待声音</span><span>偏高</span></div></div>'+
+    '<div class="opts tuningKeys">'+Array.from({length:STRINGS},(_,i)=>STRINGS-i).map(s=>btn('pluckOpen',pitch(OPEN[s]),'','','data-n="'+s+'"')).join('')+'</div>'+
     hint('取下变调夹。点击音名可听标准音，旋钮请小幅慢转。仅在此窗口打开时使用麦克风。'))
   openingMic=true
   try{await listener.open()}catch{if(tuner)micFailure()}finally{openingMic=false}
@@ -885,9 +1030,9 @@ function heard(data,hit){
     const live=data.freq&&Number.isFinite(data.num)
     if(!live&&performance.now()-lastHeard<830)return
     if(live)lastHeard=performance.now()
-    const s=live?[1,2,3,4,5,6].reduce((a,b)=>Math.abs(OPEN[a]-data.num)<Math.abs(OPEN[b]-data.num)?a:b):0
+    const s=live?Array.from({length:STRINGS},(_,i)=>i+1).reduce((a,b)=>Math.abs(OPEN[a]-data.num)<Math.abs(OPEN[b]-data.num)?a:b):0
     const diff=live?Math.round((data.num-OPEN[s])*100):0
-    $('#tuneString').textContent=live?s+' 弦 · 目标 '+pitch(OPEN[s]):'请单独拨响一根弦'
+    $('#tuneString').textContent=live?stringName(s)+' · 目标 '+pitch(OPEN[s]):'请单独拨响一根弦'
     $('#tuneName').textContent=live?data.name:'—'
     $('#tuneFreq').textContent=live?data.freq.toFixed(1)+' Hz':'标准音 A4 · 440 Hz'
     $('#tuneDelta').textContent=live?(Math.abs(diff)<=5?'音准合适':(diff>0?'+':'')+diff+' 音分'):'等待声音'
@@ -916,6 +1061,113 @@ function heard(data,hit){
     }else wrongCount=0
   }else{signal.textContent='已过 '+sessionCount+' 音';wrongCount=0}
 }
+const TONE={guitar:'#f3cc8d',piano:'#a9c8ff',violin:'#f5ad7d',ukulele:'#8fe3c4'}
+const COVER={piano:5,ukulele:6,violin:7}
+const DESC={guitar:'指弹 · 弹唱 · 单音，三维指板',piano:'双手卷帘谱、下落音符与伴奏织体',violin:'指位谱、简谱与弓法提示',ukulele:'四线谱与弹唱和弦'}
+function srcName(k){return ({demo:INST.kind==='keys'?'示范钢琴':'示范琴',original:'原声',guitar:INST.stem+'分轨',backing:'去'+INST.stem+'伴奏'})[k]||k}
+function instrumentPanel(){
+  pause()
+  dialog('选择乐器','<div class="instGrid">'+ORDER.map(k=>'<button class="instCard'+(k===INST.id?' active':'')+'" data-do="pickInstrument" data-n="'+k+'" style="--tone:'+TONE[k]+'"><span class="glyph">'+icon(k==='guitar'?'guitar':k,24)+'</span><strong>'+esc(INSTRUMENTS[k].name)+'</strong><small>'+esc(DESC[k])+'</small></button>').join('')+'</div>'+
+    hint(id==='demo'||doc.builtin?'切换后打开该乐器的精选练习曲。':'当前曲目会按新乐器的音域与指法重新编排，原录音和识别结果不变，可撤销。'),true)
+}
+function pickInstrument(b){
+  const k=dataKey(b);dismiss()
+  if(k===INST.id)return
+  prefs.instrument=k;prefsSave()
+  if(id==='demo'||doc.builtin){study(k==='guitar'?3:k,true);return}
+  remember()
+  doc.instrument=k
+  setInstrument(k)
+  doc.capo=INST.kind==='fret'?Math.min(doc.capo,INST.capo):0
+  doc.tracks={}
+  stageFor();applyMode(Object.keys(MODES)[0],true);schedule()
+  toast('已按'+INST.name+'重新编排 · Ctrl + Z 可撤销')
+}
+let aiInfo={configured:false,url:'',model:''},aiJob=0,aiPlan=null
+const AI_SYSTEM='你是资深扒谱编曲老师。输入是自动识谱得到的文字谱面，音名后带 ? 表示置信度低。请根据乐理与常见流行和声，修正调性与和弦进行，并找出 uncertain 列表里明显误识别的音（泛音、衰减尾音、与和弦冲突的孤立短音）。只输出一个 JSON 对象，不要解释：{"key":"调性，如 G 或 Em","chords":[[起始秒,"和弦名"]],"drop":[uncertain 里要删除的序号],"summary":"一句中文说明"}。和弦名只用 C C# D Eb E F F# G Ab A Bb B，可加 m 7 maj7 m7 sus4 sus2 dim add9 后缀；第一个和弦从 0 秒开始，时间递增。'
+function aiPanel(){
+  pause();send('aiStatus')
+  const host=u=>{try{return new URL(u).host}catch{return u}}
+  dialog('AI 校对 · 用你自己的密钥',
+    '<div class="aiState'+(aiInfo.configured?' on':'')+'"><b></b><span>'+(aiInfo.configured?'已配置 '+esc(aiInfo.model)+' · '+esc(host(aiInfo.url)):'尚未配置 · 弦境默认完全离线')+'</span></div>'+
+    hint('支持 OpenAI 兼容接口，例如 DeepSeek、通义千问、Kimi、智谱、OpenAI，或本机 Ollama。密钥用 Windows 加密保存在本机，只在你点「AI 校对本曲」时连接。')+
+    '<div class="aiFields"><span>接口地址</span>'+field('aiUrl',aiInfo.url,'placeholder="https://api.deepseek.com/v1" spellcheck="false"')+
+    '<span>模型</span>'+field('aiModel',aiInfo.model,'placeholder="deepseek-chat" spellcheck="false"')+
+    '<span>API 密钥</span>'+field('aiKey','','type="password" autocomplete="off" placeholder="'+(aiInfo.configured?'已保存，留空表示不修改':'sk-…')+'"')+'</div>'+
+    suggestion('只发送谱面文字：曲名、拍速、调性、和弦和每小节的音名。不会上传录音或视频。AI 给出的修改要你确认后才会写入，可撤销。')+formError+
+    '<div class="btns">'+(aiInfo.configured?btn('aiClear','清除密钥','','danger'):'')+btn('aiSave','保存设置')+
+    btn('aiRun','AI 校对本曲','sparkles','primary',doc.builtin?'disabled title="内置练习曲已人工校订"':'')+'</div>')
+}
+function aiSave(run=false){
+  const url=val('aiUrl').replace(/\/+$/,''),model=val('aiModel'),key=$('#aiKey').value.trim()
+  if(!/^https:\/\/[^\s/]+/i.test(url)&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url))return err('接口地址需以 https:// 开头（本机模型可用 http://localhost）。'),false
+  if(!model)return err('请填写模型名称。'),false
+  if(!key&&!aiInfo.configured)return err('请填写 API 密钥。'),false
+  send('aiSave',{url,model,key});aiInfo={configured:true,url,model}
+  if(!run)toast('AI 设置已保存在本机')
+  return true
+}
+function aiRequest(){
+  const bar=60/doc.bpm*doc.meter,bars=[]
+  doc.notes.forEach(([t,p,c])=>{const i=Math.max(0,Math.floor((t-doc.offset)/bar));(bars[i]??=[]).push(pitch(p)+(c<.54?'?':''))})
+  const uncertain=doc.notes.map((n,i)=>[i,n]).filter(([,n])=>n[2]<.6).slice(0,400).map(([i,[t,p,c]])=>[i,+t.toFixed(2),pitch(p),+c.toFixed(2)])
+  const payload={title:doc.title,instrument:INST.name,bpm:doc.bpm,meter:doc.meter,key:doc.key,duration:+doc.duration.toFixed(2),
+    chords:doc.chords.slice(0,400).map(c=>[+c.t.toFixed(2),c.name]),bars:bars.slice(0,300).map((b,i)=>[i+1,(b||[]).slice(0,40).join(' ')]),uncertain}
+  return [{role:'system',content:AI_SYSTEM},{role:'user',content:JSON.stringify(payload)}]
+}
+function aiRun(){
+  if(doc.builtin)return
+  if(($('#aiUrl')&&(val('aiUrl')!==aiInfo.url||val('aiModel')!==aiInfo.model||$('#aiKey').value.trim()))&&!aiSave(true))return
+  if(!aiInfo.configured)return err('请先填写接口地址、模型和密钥。')
+  const job=++aiJob
+  dialog('AI 正在校对','<div class="job"><div class="jobIcon">'+icon('sparkles',27)+'</div><div class="grow"><h3 class="ellipsis">'+esc(doc.title)+'</h3><small class="muted">'+esc(aiInfo.model)+' · 通常需要 10 – 60 秒</small></div></div><div id="progress"><b style="width:35%"></b></div>'+
+    hint('只发送了谱面文字。完成后会先列出修改，确认后才写入。')+'<div class="btns">'+btn('aiCancel','取消')+'</div>')
+  send('aiAsk',{job,messages:JSON.stringify(aiRequest())})
+}
+const SPELL={Db:'C#','D#':'Eb',Gb:'F#','G#':'Ab','A#':'Bb',Cb:'B',Fb:'E','E#':'F','B#':'C'}
+function normChord(name){
+  const m=String(name||'').trim().match(/^([A-G][#b]?)(.*)$/)
+  if(!m)return null
+  let suf=m[2].replace(/^min(?!or)/,'m').replace(/^maj$/,'').replace(/^M7$/,'maj7').replace(/^-/,'m').split('/')[0]
+  const out=(SPELL[m[1]]||m[1])+suf
+  return chordChoices.includes(out)?out:chordChoices.includes((SPELL[m[1]]||m[1])+suf.replace(/\d+$/,''))?(SPELL[m[1]]||m[1])+suf.replace(/\d+$/,''):null
+}
+function aiReply(m){
+  if(m.job!==aiJob)return
+  if(!m.ok)return dialog('AI 校对未完成','<p>'+esc(m.message||'接口没有返回结果。')+'</p>'+hint('请检查接口地址、模型名和密钥，或稍后再试。识谱结果没有改动。')+'<div class="btns">'+btn('ai','检查设置')+btn('dismiss','知道了','','primary')+'</div>')
+  let data
+  try{const text=String(m.text||''),a=text.indexOf('{'),b=text.lastIndexOf('}');data=JSON.parse(text.slice(a,b+1))}catch{return aiReply({job:m.job,ok:false,message:'AI 返回的内容不是可识别的 JSON。'})}
+  const key=normChord(String(data.key||'').replace(/m$/,''))&&/^[A-G][#b]?m?$/.test(String(data.key||'').trim())?(SPELL[String(data.key).trim().replace(/m$/,'')]||String(data.key).trim().replace(/m$/,''))+(String(data.key).trim().endsWith('m')?'m':''):doc.key
+  let chords=(Array.isArray(data.chords)?data.chords:[]).map(c=>Array.isArray(c)?{t:+c[0],name:normChord(c[1])}:{t:+c.t,name:normChord(c.name)})
+    .filter(c=>c.name&&Number.isFinite(c.t)&&c.t>=0&&c.t<doc.duration).sort((a,b)=>a.t-b.t)
+  chords=chords.filter((c,i)=>!i||c.name!==chords[i-1].name&&c.t-chords[i-1].t>.12).map(c=>({t:round(c.t),name:c.name,c:.9}))
+  if(chords.length)chords[0].t=0
+  const allowed=new Set(doc.notes.map((n,i)=>n[2]<.6?i:-1)),drop=[...new Set((Array.isArray(data.drop)?data.drop:[]).map(Number).filter(i=>allowed.has(i)))]
+  const sameChords=!chords.length||JSON.stringify(chords.map(c=>[c.t,c.name]))===JSON.stringify(doc.chords.map(c=>[c.t,c.name]))
+  aiPlan={key,chords:sameChords?null:chords,drop}
+  const rows=[]
+  if(key!==doc.key)rows.push('<div><span>调性</span><span><s>'+esc(doc.key)+'</s> → <ins>'+esc(key)+'</ins></span></div>')
+  if(!sameChords){
+    rows.push('<div><span>和弦</span><span><s>'+doc.chords.length+' 处</s> → <ins>'+chords.length+' 处</ins></span></div>')
+    chords.slice(0,10).forEach(c=>{const old=doc.chords[floorIdx(doc.chords,c.t+.01)];if(old.name!==c.name)rows.push('<div><span>'+fmt(c.t)+'</span><span><s>'+esc(nameChord(old))+'</s> → <ins>'+esc(nameChord(c))+'</ins></span></div>')})
+  }
+  if(drop.length)rows.push('<div><span>疑似误识别</span><span><ins>删除 '+drop.length+' 个音</ins></span></div>')
+  dialog('AI 校对结果',(data.summary?'<p>'+esc(String(data.summary).slice(0,240))+'</p>':'')+
+    (rows.length?'<div class="aiDiff">'+rows.join('')+'</div>':hint('AI 认为当前识谱不需要修改。'))+
+    hint('应用后会按新和弦与音符重新排指，各练法的手动改谱会重新生成，可用 Ctrl + Z 撤销。')+
+    '<div class="btns">'+btn('dismiss','不应用')+(rows.length?btn('aiApply','应用修改','check','primary'):'')+'</div>')
+}
+function aiApply(){
+  if(!aiPlan)return
+  remember()
+  const {key,chords,drop}=aiPlan,gone=new Set(drop)
+  doc.key=key
+  if(chords)doc.chords=chords
+  if(gone.size)doc.notes=doc.notes.filter((_,i)=>!gone.has(i))
+  doc.aiReviewed=new Date().toISOString().slice(0,10)
+  doc.tracks={};aiPlan=null
+  dismiss();applyMode(mode,true);schedule();toast('已应用 AI 校对 · Ctrl + Z 可撤销')
+}
 let full=false
 function quit(){save();listener.close();send('quit')}
 function beforeClose(busy){
@@ -930,14 +1182,16 @@ Object.assign(controls,{
   exhibit,focusModel:b=>instrument.focus(dataKey(b)),turn:()=>instrument.autorotate(),
   separate:b=>b.classList.toggle('active',!!instrument.expand()),wire:b=>b.classList.toggle('active',instrument.wireframe()),
   hide,dismiss,quit,stay:()=>{showJob()},minimize:()=>send('minimize'),maximize:()=>send('maximize'),close:()=>send('close'),full:()=>send('full'),
-  library:openLibrary,archives:()=>send('library',{view:archiveView?'songs':'archive'}),restore:b=>send('restore',{id:dataKey(b)}),study:b=>study(dataN(b),true),open:b=>{save();send('open',{id:dataKey(b)})},confirmArchive:archiveDialog,
+  instrument:instrumentPanel,pickInstrument,importAs:b=>{prefs.importAs=dataKey(b);prefsSave();openImport()},
+  ai:aiPanel,aiSave:()=>aiSave(),aiRun,aiApply,aiClear:()=>{send('aiClear');aiInfo={configured:false,url:'',model:''};aiPanel()},aiCancel:()=>{aiJob++;send('aiCancel');dismiss()},
+  library:openLibrary,archives:()=>send('library',{view:archiveView?'songs':'archive'}),restore:b=>send('restore',{id:dataKey(b)}),study:b=>study(studyKey(dataKey(b)),true),open:b=>{save();send('open',{id:dataKey(b)})},confirmArchive:archiveDialog,
   archive:b=>{if(id===dataKey(b))study(3);send('archive',{id:dataKey(b)});openLibrary()},
   pick:()=>{pause();dismiss();hide();pendingImport={start:0,end:0};send('pick')},
   importOptions:openImport,importMode:b=>{prefs.analysis=dataKey(b);prefsSave();$$('.choices button').forEach(x=>{x.classList.toggle('active',x===b);x.querySelector('svg:last-child:not(:first-child)')?.remove()});b.insertAdjacentHTML('beforeend',icon('check',16))},
   importPick:chooseFile,cancel:b=>{b.disabled=true;b.textContent='正在取消…';send('cancel')},
   export:exportMenu,doExport,song:songPanel,applySong,tap,
   halve:()=>$('#bpm').value=clamp(+val('bpm')/2,20,360),twice:()=>$('#bpm').value=clamp(+val('bpm')*2,20,360),onBeat:()=>$('#offset').value=fmt(player.t,true),
-  resetStudy:()=>{remember();doc=demo(doc.study);player.doc=doc;dismiss();applyMode(mode,true);schedule()},
+  resetStudy:()=>{remember();doc=builtin(doc.study);player.doc=doc;dismiss();applyMode(mode,true);schedule()},
   practice,pinLoop,savePin,focusPhrase:b=>startPhrase(practiceList[dataN(b)]),playPin:b=>startPhrase(doc.pins[dataN(b)]),
   removePin:b=>{remember();doc.pins.splice(dataN(b),1);schedule();popAgain(practice,by('practice'))},
   segments:sections,split,part:b=>seekPart(dataN(b)),toPart:b=>{hide();seekPart(dataN(b))},partLoop:b=>{hide();setLoop(...segRange(dataN(b)))},namePart,savePart,
@@ -948,11 +1202,11 @@ Object.assign(controls,{
   play:toggle,prev:()=>step(-1),next:()=>step(1),metronome:()=>{player.click=!player.click;tick();toast(player.click?'节拍器已开启 · '+doc.bpm+' BPM':'节拍器已关闭')},
   speed:speedPanel,rate:b=>{player.setSpeed(dataN(b));hide()},source:sourcePanel,
   switchSource:async b=>{hide();await player.setSource(dataKey(b))},
-  tone:b=>{prefs.tone=player.tone=dataKey(b);prefsSave();hide();player.prepare().catch(()=>warn('加载示范音色失败。'))},
+  tone:b=>{prefs.tone=player.tone=dataKey(b);prefs.tones[INST.id]=player.tone;prefsSave();hide();player.prepare().catch(()=>warn('加载示范音色失败。'))},
   mute:()=>{if(player.level){unmuted=player.level;setVolume(0)}else setVolume(unmuted)},
   chord:chordPanel,nextChord:()=>{const next=doc.chords[currentChord()+1];if(next)seek(next.t)},pattern,
   setPattern:b=>{remember();doc.pattern=dataKey(b);hide();changeGrid()},
-  hearChord:()=>player.preview({tech:'↓',notes:shape(val('chName'),doc.easy)}),saveChord:()=>saveChord(),insertChord:()=>saveChord(true),
+  hearChord:()=>player.preview({tech:INST.kind==='fret'?'↓':'',notes:INST.kind==='bow'?chordTones(val('chName')).pcs.map((p,i)=>({s:1,f:0,k:60+p+(p<5?12:0),d:1})):shape(val('chName'),doc.easy).map(n=>({...n,d:1.3}))}),saveChord:()=>saveChord(),insertChord:()=>saveChord(true),
   removeChord:()=>{remember();doc.chords.splice(currentChord(),1);hide();changeGrid()},
   view:viewPanel,label:b=>{prefs.label=dataKey(b);prefsSave();render();popAgain(viewPanel,by('view'))},
   smaller:()=>zoom(-.15),larger:()=>zoom(.15),resetZoom:()=>zoom(0),
@@ -1005,6 +1259,8 @@ chrome.webview.addEventListener('message',e=>{
       by('full').innerHTML=icon(full?'minimize':'maximize',18)
       by('full').title=full?'退出全屏  Esc':'全屏练习  F';break
     case 'beforeClose':beforeClose(m.busy);break
+    case 'aiStatus':aiInfo={configured:!!m.configured,url:m.url||'',model:m.model||''};break
+    case 'aiReply':aiReply(m);break
   }
 })
 document.addEventListener('click',e=>{
@@ -1035,7 +1291,7 @@ document.addEventListener('input',e=>{
     $('#finger').value='auto'
     $$('.alternates button').forEach(b=>b.classList.toggle('active',b.dataset.n===val('string')&&b.dataset.fret===val('fret')))
     const s=+val('string'),f=+val('fret')
-    if(val('fret')!==''&&Number.isInteger(f)&&f>=0&&f+doc.capo<=22)$('#float h2').textContent='修改音符 · '+pitch(midi({s,f},doc.capo))
+    if(val('fret')!==''&&Number.isInteger(f)&&f>=0&&f+doc.capo<=FRETS)$('#float h2').textContent='修改音符 · '+pitch(midi({s,f},doc.capo))
   }
   if(el.id==='volume')setVolume(+el.value/100)
   if(el.id==='search')listLibrary(el.value)
@@ -1114,7 +1370,8 @@ icons()
 let seed=20261218
 const rnd=()=>{seed=seed*16807%2147483647;return seed}
 $('#glints').innerHTML=Array.from({length:75},()=>'<i style="left:'+rnd()*100+'%;top:'+rnd()*100+'%;opacity:'+(.12+rnd()*.5)+';--d:'+(.55+rnd()*1.85)+'px"></i>').join('')
-if(location.search==='?qa=1')window.lab={get doc(){return doc},get mode(){return mode},get editing(){return editing},get track(){return track},get id(){return id},get waiting(){return waiting},get prefs(){return prefs},player,listener,neck,timeline,load,study,save,tick,applyMode,seek,setLoop,listen,selectNote,insertAt,heard,run,controls,hide,render,dismiss,advance}
+if(location.search==='?qa=1')window.lab={get doc(){return doc},get mode(){return mode},get editing(){return editing},get track(){return track},get id(){return id},get waiting(){return waiting},get prefs(){return prefs},player,listener,get neck(){return neck},get board(){return board},timeline,load,study,save,tick,applyMode,seek,setLoop,listen,selectNote,insertAt,heard,run,controls,hide,render,dismiss,advance}
+send('aiStatus')
 const previous=get('lastSong','demo')
 study(get('lastDemo',3))
 send('ready',{id:previous})

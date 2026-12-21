@@ -26,6 +26,22 @@ def launch(folder,script,w=2560,h=1440,record=False):
     if 'Error:' in json.dumps(results) or not results:raise AssertionError(results[-1:])
     print('PASS',folder.name,len(results),'items',flush=True)
     return results
+def ai_test(folder):
+    sys.path.insert(0,str(T))
+    import mock_ai
+    folder.mkdir(exist_ok=True,parents=True)
+    log=folder/'requests.ndjson'
+    server=mock_ai.serve(log)
+    try:res=test('ai',folder,{'@PORT@':str(server.server_address[1])})
+    finally:server.shutdown()
+    reqs=[json.loads(l) for l in log.read_text('utf8').splitlines()]
+    assert len(reqs)==1 and reqs[0]['path']=='/v1/chat/completions' and reqs[0]['auth']=='Bearer sk-fretflow-test-123',reqs
+    body=reqs[0]['body'];sent=json.dumps(body,ensure_ascii=False)
+    assert body['model']=='mock-model' and 'mp3' not in sent and 'base64' not in sent
+    stored=(folder/'sandbox'/'ai.dat').read_bytes()
+    assert b'sk-fretflow-test-123' not in stored and len(stored)>40
+    res.append('AI 请求只含谱面文字，密钥加密保存')
+    return res
 def test(name,folder=None,sub=None,w=2560,h=1440):
     folder=folder or FOLDER/name
     folder.mkdir(exist_ok=True,parents=True)
@@ -50,9 +66,10 @@ def suite():
     FOLDER.mkdir(exist_ok=True,parents=True)
     print('Work:',FOLDER,flush=True)
     tests={'fingerings':json.loads(subprocess.check_output(['node',T/'fingerings.mjs',ROOT],cwd=T).decode('utf8'))}
-    for name in ('ballad','flow','resume','editor','ear','offline','layout','wide'):
+    for name in ('ballad','flow','resume','editor','ear','offline','layout','wide','instruments'):
         folder=FOLDER/('flow' if name=='resume' else name)
         tests[name]=test(name,folder)
+    tests['ai']=ai_test(FOLDER/'ai')
     for mode in ('strum','finger','lead','evening'):
         study=0 if mode=='evening' else 3
         tests['print-'+mode]=test('export',FOLDER/('print-'+mode),dict(MODE=json.dumps(mode if study else 'finger'),STUDY=str(study)))

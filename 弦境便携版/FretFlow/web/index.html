@@ -16,6 +16,7 @@
       <path d="M20 2C9 2 2 5 2 13.5 2 24 14 41.5 20 41.5S38 24 38 13.5C38 5 31 2 20 2Z" fill="currentColor"/>
       <g fill="none" stroke="#201b14" stroke-width="2.6" stroke-linecap="round"><path d="M11 17v5m4.5-9v13M20 9v22m4.5-17v11m4.5-8v4"/></g>
     </svg><strong>弦境</strong><span>FretFlow</span></div>
+    <button id="instrument" data-do="instrument" title="切换乐器：吉他、钢琴、小提琴、尤克里里" aria-haspopup="dialog"></button>
     <div class="drag spacer"></div>
     <nav id="modes" aria-label="练习模式">
       <button data-mode="finger" title="按音符和弦位练习指弹"><i data-i="guitar" data-size="19"></i>指弹</button>
@@ -24,6 +25,7 @@
     </nav>
     <div class="drag spacer"></div>
     <div class="actions">
+      <button data-do="ai" id="aiButton" title="AI 校对：填入你自己的 AI 密钥，复核调性、和弦与误识别音"><i data-i="sparkles"></i><span>AI 校对</span></button>
       <button data-do="library" title="我的曲库"><i data-i="library-big"></i><span>曲库</span></button>
       <button data-do="export" title="导出工程、琴谱或音轨"><i data-i="download"></i><span>导出</span></button>
       <div class="importGroup">
@@ -57,7 +59,7 @@
           <div id="pulses" aria-label="节拍"></div>
         </div>
         <div class="heroTools">
-          <div class="legend"><span><b></b>当前按指</span><span><b></b>下一手</span></div>
+          <div class="legend"><span><b></b><em id="legendNow">当前按指</em></span><span><b></b><em id="legendNext">下一手</em></span></div>
           <div class="hgroup">
             <button data-do="exhibit" title="查看木吉他模型" aria-label="查看木吉他模型"><i data-i="guitar"></i></button>
             <button data-do="tune" title="麦克风调音器  T"><i data-i="fork"></i><span>调音</span></button>
@@ -80,7 +82,7 @@
     </section>
     <section id="sheet">
       <div class="sheetBar">
-        <div class="sheetTitle"><i data-i="align-justify" data-size="19"></i><h2>六线谱</h2></div>
+        <div class="sheetTitle"><i data-i="align-justify" data-size="19"></i><h2 id="sheetName">六线谱</h2></div>
         <span class="vline"></span>
         <button id="section" data-do="segments"></button>
         <span id="barLabel"></span>
@@ -129,7 +131,7 @@
     </div>
   </footer>
 </div>
-<div id="drop" hidden><i data-i="file-music" data-size="48"></i><strong>松开即可扒谱</strong><span>音频、视频或弦境工程 · 仅在本机处理</span></div>
+<div id="drop" hidden><i data-i="file-music" data-size="48"></i><strong>松开即可扒谱</strong><span>音频、视频或弦境工程 · 默认仅在本机处理</span></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="float" hidden></div>
 <dialog id="modal" aria-labelledby="modalTitle"></dialog>

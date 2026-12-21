@@ -1,0 +1,23 @@
+// AI review against a local mock endpoint (test/mock_ai.py): the key is stored
+// encrypted, only the score text is sent, and nothing changes until applied.
+lab.study(0)
+const base=structuredClone(lab.doc)
+delete base.builtin;delete base.study;base.title='AI 校对测试'
+await lab.load(base,'0123456789abcdef0123456789abcdef')
+await wait(()=>lab.doc?.title==='AI 校对测试')
+click('!ai');await wait(()=>sel('#aiUrl'))
+input('#aiUrl','http://127.0.0.1:@PORT@/v1');input('#aiModel','mock-model');input('#aiKey','sk-fretflow-test-123')
+const before=JSON.stringify(lab.doc.chords)
+click('!aiRun')
+await wait(()=>sel('#modalTitle')?.textContent==='AI 校对结果',20000)
+await shot('ai-result',200)
+check(JSON.stringify(lab.doc.chords)===before,'确认前不改谱')
+check(sel('.aiDiff')?.textContent.includes('Em'),'列出调性修改')
+click('!aiApply')
+check(lab.doc.key==='Em'&&lab.doc.chords.map(c=>c.name).join()==='Em,C,G','应用 AI 调性与和弦')
+check(lab.doc.chords[0].t===0,'首个和弦从 0 秒开始')
+lab.run('undo')
+check(JSON.stringify(lab.doc.chords)===before,'撤销 AI 修改')
+click('!ai');await wait(()=>sel('.aiState.on'),5000)
+check(sel('#aiKey').value==='','页面不回读密钥')
+click('!dismiss')

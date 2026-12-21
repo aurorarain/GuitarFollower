@@ -1,0 +1,17 @@
+Piano and violin demonstration samples (web/assets/piano, web/assets/violin)
+
+Source: tonejs-instruments by Nicholaus Brosowsky
+        https://github.com/nbrosowsky/tonejs-instruments
+        samples/piano and samples/violin, originally from the
+        Versilian Studios Chamber Orchestra 2 Community Edition (VSCO 2 CE)
+        http://vis.versilstudios.net/vsco-community.html
+
+License of the tonejs-instruments sample collection:
+        Creative Commons Attribution 3.0 (CC BY 3.0)
+        https://creativecommons.org/licenses/by/3.0/
+
+Changes made for FretFlow: trimmed to 5 s (piano) and 6 s (violin) with a
+0.6 s fade-out, mixed to mono, re-encoded as 96 kbit/s MP3, and renamed by
+MIDI note number. Piano keeps C2–C7 (MIDI 36–96).
+
+The ukulele voice reuses the nylon-string guitar samples (web/assets/nylon).

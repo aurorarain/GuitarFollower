@@ -1,8 +1,19 @@
-import {clamp,midi,ceilIdx,round,OPEN,pitch} from './music.js'
+import {clamp,midi,ceilIdx,round,pitch} from './music.js'
 const mixFile={original:'original.mp3',guitar:'guitar.mp3',backing:'backing.mp3'}
 export const sources={demo:'示范琴',original:'原声',guitar:'吉他分轨',backing:'去吉他伴奏'}
 const hz=p=>440*2**((p-69)/12)
-const nearest=p=>clamp(Math.round(p/2)*2,40,88)
+// Sample banks. Guitar banks hold every other semitone; the VSCO 2 piano and
+// violin banks hold the listed keys. The ukulele borrows the nylon bank.
+const even=Array.from({length:25},(_,i)=>40+i*2)
+export const BANKS={
+  steel:{dir:'steel',keys:even,sustain:4.4,shape:'pluck'},nylon:{dir:'nylon',keys:even,sustain:4.4,shape:'pluck'},
+  uke:{dir:'nylon',keys:even,sustain:1.7,shape:'pluck',gain:.92},
+  piano:{dir:'piano',keys:[36,38,40,41,43,45,47,48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74,76,77,79,81,83,84,86,88,89,91,93,95,96],sustain:4.6,shape:'piano',gain:.82},
+  violin:{dir:'violin',keys:[57,60,64,67,69,72,76,79,81,84,88,91,93,96],sustain:5.4,shape:'bow',gain:.62}
+}
+const bankOf=tone=>BANKS[tone]||BANKS.steel
+// Ties resolve upward, as the 1.0 bank did (Math.round).
+const nearest=(p,tone)=>bankOf(tone).keys.reduce((a,b)=>Math.abs(b-p)<=Math.abs(a-p)?b:a)
 
 export class Player{
   constructor(changed,fail){
@@ -47,7 +58,7 @@ export class Player{
     return ctx
   }
   loadSample(p){
-    const key=this.tone+'/'+nearest(p)
+    const key=bankOf(this.tone).dir+'/'+nearest(p,this.tone)
     if(!this.bank.has(key)){
       const promise=fetch('./assets/'+key+'.mp3').then(r=>r.arrayBuffer()).then(data=>this.ctx.decodeAudioData(data))
       this.bank.set(key,promise)
@@ -56,7 +67,7 @@ export class Player{
   }
   async prepare(){
     const ps=new Set()
-    for(const e of this.track)for(const n of e.notes)ps.add(nearest(midi(n,this.doc.capo)))
+    for(const e of this.track)for(const n of e.notes)ps.add(midi(n,this.doc.capo))
     await Promise.all([...ps].map(p=>this.loadSample(p)))
   }
   bind(doc,track,id){
@@ -101,11 +112,13 @@ export class Player{
   async note(p,when=0,len=1.4,gain=.9,gen=this.playGen,string=0,tech=''){
     const ctx=this.ctx
     if(ctx.state==='suspended')ctx.resume()
+    const bank=bankOf(this.tone)
     const buf=await this.loadSample(p)
     if(gen!==this.playGen)return
     const osc=ctx.createBufferSource(),vol=ctx.createGain()
-    osc.buffer=buf;osc.playbackRate.value=2**((p-nearest(p))/12)
-    const at=Math.max(when,ctx.currentTime),sustain=clamp(len,.08,4.4)
+    osc.buffer=buf;osc.playbackRate.value=2**((p-nearest(p,this.tone))/12)
+    gain*=bank.gain||1
+    const at=Math.max(when,ctx.currentTime),sustain=clamp(len,.08,bank.sustain)
     if(string){
       const last=this.ringing.get(string)
       if(last&&last.start<=at&&last.end>at){
@@ -114,6 +127,23 @@ export class Player{
         try{last.osc.stop(at+.06)}catch{}
       }
       this.ringing.set(string,{vol,osc,start:at,end:at+sustain})
+    }
+    if(bank.shape==='bow'){
+      // A bowed note swells in, holds and is lifted off; vibrato settles in late.
+      const rise=Math.min(.09,sustain*.3)
+      vol.gain.setValueAtTime(.0001,at);vol.gain.linearRampToValueAtTime(gain*.72,at+rise)
+      vol.gain.linearRampToValueAtTime(gain,at+rise+.08);vol.gain.setValueAtTime(gain,at+Math.max(rise+.09,sustain-.05))
+      vol.gain.exponentialRampToValueAtTime(.0001,at+sustain+.16)
+      if(sustain>.42)for(let i=0;i<Math.floor((sustain-.3)*11);i++)osc.detune.linearRampToValueAtTime(i%2?11:-11,at+.3+i/11)
+      osc.connect(vol);vol.connect(this.master);vol.connect(this.room)
+      this.voice(osc,vol);osc.start(at);osc.stop(at+sustain+.2);return
+    }
+    if(bank.shape==='piano'){
+      vol.gain.setValueAtTime(gain,at)
+      vol.gain.setTargetAtTime(gain*.55,at+.05,.9)
+      vol.gain.setTargetAtTime(.0001,at+Math.max(.12,sustain),.11)
+      osc.connect(vol);vol.connect(this.master);vol.connect(this.room)
+      this.voice(osc,vol);osc.start(at);osc.stop(at+sustain+.7);return
     }
     if(tech==='~'){
       const depth=12
@@ -136,7 +166,7 @@ export class Player{
     ns.forEach((n,j)=>{
       let len=event.tech==='×'?.078:(n.d||1.15)/this.speed
       const strength=event.tech==='H'||event.tech==='P'?.76:1
-      this.note(midi(n,this.doc.capo),when+j*(sweep?.014:.003),len,energy*(n.s>=5?.91:1)*strength,this.playGen,n.s,event.tech)
+      this.note(midi(n,this.doc.capo),when+j*(sweep?.014:.003),len,energy*(n.s>=5||n.h==='L'?.91:1)*strength,this.playGen,n.s??(n.k+200),event.tech)
     })
   }
   tickSound(at,accent=false){
@@ -234,7 +264,7 @@ export function estimate(buffer,rate){
   for(let i=0;i<buffer.length;i++)sum+=buffer[i]**2
   const rms=Math.sqrt(sum/buffer.length)
   if(rms<.002)return {rms}
-  const lo=Math.floor(rate/1550),hi=Math.min(Math.floor(rate/72),Math.floor(buffer.length/2)-2)
+  const lo=Math.floor(rate/2200),hi=Math.min(Math.floor(rate/72),Math.floor(buffer.length/2)-2)
   const n=buffer.length-hi-1,diff=new Float32Array(hi+1)
   let total=0,low=1
   for(let lag=1;lag<=hi;lag++){

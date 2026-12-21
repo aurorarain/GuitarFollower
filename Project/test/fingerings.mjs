@@ -46,5 +46,32 @@ for(let capo=0;capo<=12;capo++){
    }
  }
 }
+// Featured songs of the other instruments: valid documents, every mode
+// arranges, notes stay on the instrument, and finger numbers are in range.
+const {featuredSong}=await import(new URL('songs.js',source))
+const M=await import(new URL('music.js',source))
+for(const id of ['piano','violin','ukulele']){
+ const d=featuredSong(id),I=M.INSTRUMENTS[id]
+ if(!validDoc(d))failures.push([id,'invalid featured song'])
+ for(const mode of Object.keys(I.modes)){
+  const ev=createTrack(d,mode)
+  if(!ev.length)failures.push([id,mode,'empty'])
+  for(const e of ev){
+   for(const n of e.notes){
+    if(I.kind==='keys'){if(!(n.k>=21&&n.k<=108)||!(n.finger>=1&&n.finger<=5)||!['L','R'].includes(n.h))failures.push([id,mode,e.t,'key',n])}
+    else{
+     if(n.s<1||n.s>I.open.length-1||n.f<0||n.f>I.frets)failures.push([id,mode,e.t,'string',n])
+     if(n.f&&!(n.finger>=1&&n.finger<=4))failures.push([id,mode,e.t,'finger',n])
+    }
+   }
+  }
+  d.tracks={...d.tracks,[mode]:ev}
+  if(!validDoc(d))failures.push([id,mode,'invalid with track'])
+  cases.push([id,mode,ev.length])
+ }
+}
+M.useInstrument('ukulele')
+for(const name of ['C','G','Am','F','Fm','E7','Dm7','A7','G7','Em','D','Bb'])if(!shape(name).length)failures.push(['ukulele',name,'no grip'])
+M.useInstrument('guitar')
 console.log(JSON.stringify({chordChecks:tested,studies:cases,capos:13,failures:failures.length,examples:failures.slice(0,5)}))
 if(failures.length)process.exitCode=1
