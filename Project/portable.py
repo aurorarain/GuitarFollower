@@ -6,13 +6,19 @@ import hashlib, json, os, stat, tempfile, zipfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FOLDER = '弦境便携版'
-ARCHIVE = ROOT / '002-弦境-2.0-Windows-x64-便携版.zip'
+VERSION = '2.1.0'
+ARCHIVE = ROOT / f'002-弦境-{VERSION}-Windows-x64-便携版.zip'
+# Assets for in-app updates (desktop/Updater.cs); upload them with the full ZIP.
+UPDATES = ROOT / '更新包' / VERSION
+NOTES = HERE / '更新说明.txt'
+# Large, rarely changing files. A change here makes the app ask for the full ZIP.
+CORE = ('FretFlow/runtime/', 'FretFlow/WebView2/', 'FretFlow/bin/', 'FretFlow/models/guitar.onnx')
 MANIFEST = HERE / 'checks/portable.json'
 REQUIRED = [
     '启动弦境.exe', '使用说明.txt', '练习素材/木吉他片段.mp4',
     'FretFlow/web/index.html', 'FretFlow/web/assets/midnight.glb',
     'FretFlow/web/songs.js', 'FretFlow/web/board.js', 'FretFlow/web/assets/piano/60.mp3', 'FretFlow/web/assets/violin/69.mp3',
-    'FretFlow/licenses/VSCO2-piano-violin.txt',
+    'FretFlow/licenses/VSCO2-piano-violin.txt', 'FretFlow/release.json',
     'FretFlow/engine/analyze.py', 'FretFlow/models/guitar.onnx', 'FretFlow/models/notes.onnx',
     'FretFlow/runtime/python.exe', 'FretFlow/runtime/msvcp140.dll', 'FretFlow/runtime/msvcp140_1.dll',
     'FretFlow/bin/ffmpeg.exe', 'FretFlow/WebView2/msedgewebview2.exe',
@@ -56,7 +62,42 @@ def inventory(root):
             empty.append(name + '/')
     return files, empty
 
+def is_core(rel):
+    rel = rel.split('/', 1)[1]
+    return rel.startswith(CORE) or (rel.startswith('FretFlow/') and rel.count('/') == 1 and rel.endswith('.dll'))
+
+def release_info():
+    """Write FretFlow/release.json: the version and a digest of the core files."""
+    target = ROOT / FOLDER / 'FretFlow' / 'release.json'
+    if not target.is_file():
+        target.write_text('{}\n', encoding='utf8')
+    files, _ = inventory(ROOT)
+    core = sorted((name.split('/', 1)[1], h) for name, h in files.items() if is_core(name))
+    digest = hashlib.sha256('\n'.join(f'{n}:{h}' for n, h in core).encode('utf8')).hexdigest()
+    (ROOT / FOLDER / 'FretFlow' / 'release.json').write_text(json.dumps({'version': VERSION, 'core': digest}, indent=2) + '\n', encoding='utf8')
+    return digest
+
+def updates(files, digest):
+    """FretFlow-update.zip holds every non-core file; the JSON lists their hashes."""
+    UPDATES.mkdir(parents=True, exist_ok=True)
+    pack = UPDATES / 'FretFlow-update.zip'
+    small = {name.split('/', 1)[1]: h for name, h in files.items() if not is_core(name)}
+    with zipfile.ZipFile(pack, 'w', zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=False) as z:
+        for rel in sorted(small):
+            z.write(ROOT / FOLDER / rel, rel)
+    with zipfile.ZipFile(pack) as z:
+        for rel, h in small.items():
+            with z.open(rel) as stream:
+                if hashlib.file_digest(stream, 'sha256').hexdigest() != h:
+                    raise ValueError('Update package checksum mismatch: ' + rel)
+    notes = NOTES.read_text('utf8').strip() if NOTES.is_file() else ''
+    manifest = dict(version=VERSION, core=digest, notes=notes, files=small,
+                    package=dict(name=pack.name, size=pack.stat().st_size, sha256=sha(pack)))
+    (UPDATES / 'FretFlow-update.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + '\n', encoding='utf8')
+    return manifest
+
 def build():
+    digest = release_info()
     files, empty = inventory(ROOT)
     size = sum((ROOT / name).stat().st_size for name in files)
     work = Path(os.environ.get('FRETFLOW_WORK','D:/ai_work_space/fretflow_work')).resolve()
@@ -84,6 +125,8 @@ def build():
                     folder=FOLDER, unpackedBytes=size, fileCount=len(files), emptyFolders=empty, files=files)
         # Publish only a complete, verified archive. Use the same local drive as the output.
         target.replace(ARCHIVE)
+    update = updates(files, digest)
+    data['update'] = dict(files=len(update['files']), bytes=update['package']['size'], sha256=update['package']['sha256'])
     MANIFEST.parent.mkdir(exist_ok=True)
     MANIFEST.write_text(json.dumps(data, ensure_ascii=False, indent=2)+'\n',encoding='utf8')
     print(json.dumps({k:v for k,v in data.items() if k!='files'},ensure_ascii=False, indent=2))

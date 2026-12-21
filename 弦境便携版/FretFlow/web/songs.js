@@ -1,12 +1,13 @@
-import {round,transpose,pianoChord,pianoFingers,useInstrument} from './music.js'
+import {round,pianoChord,pianoFingers,useInstrument,shape,OPEN} from './music.js'
 
 // Practice arrangements for the non-guitar instruments. They are FretFlow's
 // own teaching versions: melodies follow the public tune, and rhythm, key and
-// harmony were arranged for practice. No recording is included.
+// accompaniment were arranged for practice. No recording is included.
+// Notes may carry `v` (0–1), a playback level: accompaniment sits under the tune.
 const PC={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11}
 const key=s=>{const m=s.match(/^([A-G][#b]?)(\d)$/);return 12*(+m[2]+1)+PC[m[1]]}
 // A line is "start:length:note" in grid units.
-const parse=line=>line.trim().split(/\s+/).filter(Boolean).map(s=>{const [a,b,n]=s.split(':');return {u:+a,len:+b,k:key(n)}})
+const parse=line=>String(line||'').trim().split(/\s+/).filter(Boolean).map(s=>{const [a,b,n]=s.split(':');return {u:+a,len:+b,k:key(n)}})
 
 function wave(events,duration){
   return Array.from({length:1600},(_,k)=>{
@@ -16,12 +17,21 @@ function wave(events,duration){
     return Math.min(.95,amp*(.86+.17*Math.cos(k*3.1)+.1*Math.sin(k*2.3)))
   })
 }
+function chordList(chart,bar){
+  const chords=[]
+  chart.forEach((names,i)=>names.forEach((name,k)=>{
+    if(!chords.length||name!==chords.at(-1).name)chords.push({t:round((i+k/names.length)*bar),name,c:1})
+  }))
+  chords[0].t=0
+  return chords
+}
 
-// City of Stars, piano, B dorian, two hands. Eighth-note grid.
+// City of Stars, piano, B dorian, two hands, eighth-note grid. The theme is
+// played twice: the second time with the tune in octaves and a fuller left hand.
 function stars(){
   const bpm=88,meter=4,beat=60/bpm,bar=beat*meter,unit=beat/2
-  const chart=[['Bm7'],['Bm7'],['E7'],['Amaj7'],['F#m7'],['Bm7'],['E7'],['Dmaj7'],['Dmaj7'],
-    ['Bm7'],['F#m7'],['Amaj7'],['E'],['A','F#m7'],['Bm'],['Bm7'],['Bm']]
+  const first=[['Bm7'],['Bm7'],['E7'],['Amaj7'],['F#m7'],['Bm7'],['E7'],['Dmaj7'],['Dmaj7'],
+    ['Bm7'],['F#m7'],['Amaj7'],['E'],['A','F#m7'],['Bm'],['Bm7']]
   const tune=[
     '',
     '0:1:B4 1:1:C#5 2:2:D5 4:4:F#5',
@@ -40,22 +50,25 @@ function stars(){
     '0:1:B4 1:1:C#5 2:2:D5 4:4:F#5',
     '0:8:B4'
   ]
-  const names=[[0,'前奏 · 分解和弦'],[1,'主题 · 星光之城'],[5,'主题再现'],[9,'副句 · 美好的开始'],[13,'梦的尾声'],[15,'回到主题']]
-  return piano({title:'City of Stars',sub:'爱乐之城',en:'La La Land · piano study',key:'Bm',bpm,meter,beat,bar,unit,chart,tune,names,cover:5,
-    credit:'Justin Hurwitz 作曲 · 电影《爱乐之城》。弦境钢琴练习改编，旋律参考公开字母谱，节奏与和声为改编。'})
+  const chart=[...first,...first.slice(1),['Bm7'],['Bm']]
+  const lines=[...tune,...tune.slice(1),'0:1:B4 1:1:C#5 2:2:D5 4:4:F#5','']
+  const names=[[0,'前奏 · 分解和弦'],[1,'主题 · 星光之城'],[5,'主题再现'],[9,'副句 · 美好的开始'],[13,'梦的尾声'],[15,'回到主题'],
+    [16,'第二遍 · 八度旋律'],[24,'副句 · 第二遍'],[28,'梦的尾声 · 第二遍'],[31,'尾声']]
+  return piano({title:'City of Stars',sub:'爱乐之城',en:'La La Land · piano study',key:'Bm',bpm,meter,beat,bar,unit,chart,tune:lines,names,cover:5,
+    doubled:i=>i>=16&&i<=30,
+    credit:'Justin Hurwitz 作曲 · 电影《爱乐之城》。弦境钢琴练习改编，旋律参考公开字母谱，节奏与伴奏为改编，主题完整演奏两遍。'})
 }
 function piano(song){
   useInstrument('piano')
   const {bar,unit,chart,tune,beat}=song
-  const duration=round(bar*chart.length),score=[],melody=[],notes=[],chords=[]
-  chart.forEach((names,i)=>names.forEach((name,k)=>{
-    if(k||name!==chart[i-1]?.at(-1))chords.push({t:round((i+k/names.length)*bar),name,c:1})
-  }))
+  const duration=round(bar*chart.length),score=[],melody=[],notes=[]
   for(let i=0;i<chart.length;i++){
     const cells=new Map(),add=(u,n)=>{if(!cells.has(u))cells.set(u,[]);const ns=cells.get(u);if(!ns.some(m=>m.k===n.k))ns.push(n)}
-    for(const n of parse(tune[i]||'')){
-      const note={k:n.k,h:'R',d:round(n.len*unit*.96),c:1}
+    const full=song.doubled?.(i)
+    for(const n of parse(tune[i])){
+      const note={k:n.k,h:'R',d:round(n.len*unit*.97),c:1}
       add(n.u,note);melody.push({t:round(i*bar+n.u*unit),notes:[{...note}]})
+      if(full)add(n.u,{k:n.k+12,h:'R',d:note.d,c:1,v:.62})
     }
     const last=i===chart.length-1
     for(let u=0;u<8;u++){
@@ -63,9 +76,10 @@ function piano(song){
       const [root,fifth]=pianoChord(name,'L')
       const third=pianoChord(name,'R')[1].k-12
       const tones=[root.k,fifth.k,root.k+12,third>root.k+12?third:third+12]
-      if(last){if(u===0)for(const k of [root.k,fifth.k,root.k+12])add(0,{k,h:'L',d:round(bar*.95),c:1});continue}
+      if(last){if(u===0)for(const k of [root.k,fifth.k,root.k+12])add(0,{k,h:'L',d:round(bar*.95),c:1,v:.75});continue}
       const k=tones[[0,1,2,3,2,1,2,3][u]]
-      add(u,{k,h:'L',d:round(unit*(u===0?3.6:1.8)),c:1})
+      add(u,{k,h:'L',d:round(unit*(u===0?3.6:1.8)),c:1,v:u===0?.78:.6})
+      if(full&&u===0)add(0,{k:fifth.k,h:'L',d:round(unit*3.6),c:1,v:.6})
     }
     for(const [u,ns] of [...cells.entries()].sort((a,b)=>a[0]-b[0])){
       const t=round(i*bar+u*unit)
@@ -76,86 +90,111 @@ function piano(song){
   }
   pianoFingers(score);pianoFingers(melody)
   return {version:1,instrument:'piano',title:song.title,sub:song.sub,en:song.en,key:song.key,bpm:song.bpm,meter:song.meter,offset:0,capo:0,duration,
-    notes:notes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]),score,melody,chords,segments:song.names.map(([i,name])=>({t:round(i*bar),name})),
+    notes:notes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]),score,melody,chords:chordList(chart,bar),segments:song.names.map(([i,name])=>({t:round(i*bar),name})),
     wave:wave(score,duration),stem:false,builtin:true,study:'piano',cover:song.cover,credit:song.credit,arrangement:'钢琴练习版',pattern:'ballad',
-    pins:[{name:'主题 · 起句',a:bar,b:bar*3},{name:'副句 · 连续同音',a:bar*9,b:bar*11}]}
+    pins:[{name:'主题 · 起句',a:bar,b:bar*3},{name:'副句 · 连续同音',a:bar*9,b:bar*11},{name:'八度旋律',a:bar*16,b:bar*18}]}
 }
 
-// All I Want for Christmas Is You, ukulele, moved to C so the tune sits on
-// the four strings. Two bars per line, eighth-note grid.
-function christmas(){
+// Can't Help Falling in Love, ukulele fingerstyle in F, 3/4. Every eighth note
+// is picked: the tune rings on strings 1–2 over a rolling 3-2-1 pattern.
+function falling(){
   useInstrument('ukulele')
-  const bpm=120,meter=4,beat=60/bpm,bar=beat*meter,unit=beat/2
-  const lines=[
-    ['C','C'],
-    ['C','C','0:1:C4 1:1:E4 2:1:G4 3:1:B4 4:2:C5 6:2:B4 8:2:A4 10:6:G4'],
-    ['C','C','0:1:D5 1:1:C5 2:1:C5 3:1:B4 4:2:C5 6:2:B4 8:2:A4 10:6:G4'],
-    ['F','F','0:1:F4 1:1:A4 2:1:C5 3:1:D5 4:2:Eb5 6:2:D5 8:2:C5 10:6:A4'],
-    ['Fm','Fm','0:1:F4 1:1:G#4 2:2:C5 4:2:D5 6:1:Eb5 7:1:D5 8:2:Bb4 10:6:G#4'],
-    ['C','E7','0:1:C5 1:1:D5 2:2:B4 4:2:C5 6:2:A4 8:2:B4 10:2:A4 12:4:G#4'],
-    ['Am','Fm','0:1:E5 1:1:D5 2:2:C5 4:2:B4 6:1:A4 7:1:B4 8:2:A4 10:6:G#4'],
-    ['C','A7','0:2:G4 2:2:A4 4:2:C5 6:2:G5 8:8:F5'],
-    ['Dm7','G7','0:1:E5 1:1:D5 2:2:C5 4:2:A4 6:1:G#4 7:1:D5 8:2:E5 10:2:D5 12:4:C5'],
-    ['C','C','0:1:E5 1:1:D5 2:2:C5 4:2:A4 6:1:G#4 7:1:D5 8:2:E5 10:2:D5 12:4:C5']
-  ]
-  const chart=lines.flatMap(([a,b])=>[[a],[b]]).concat([['C']])
-  const duration=round(bar*chart.length),notes=[],chords=[],melody=[]
-  chart.forEach(([name],i)=>{if(name!==chart[i-1]?.[0])chords.push({t:round(i*bar),name,c:1})})
-  lines.forEach(([,,tune],j)=>{
-    for(const n of parse(tune||'')){
-      const t=round(j*2*bar+n.u*unit)
-      notes.push([t,n.k,1,round(n.len*unit*.94)])
+  const bpm=120,meter=3,beat=60/bpm,bar=beat*meter,unit=beat/2,per=6
+  const verse=(a,b,c)=>[
+    ['F',a],['Am','0:6:C5'],['Dm',b],['Dm','0:4:G4 4:2:A4'],['Bb','0:6:Bb4'],['F','0:6:A4'],['C','0:12:G4'],['C',''],
+    ...ending(c)]
+  // "...but I can't help falling in love with you"
+  const ending=(tail=true)=>[['Bb','0:6:C4'],['C','0:6:D4'],['Dm','0:6:E4'],['Dm','0:6:F4'],
+    ['Bb','0:3:G4 3:3:A4'],['F','0:6:Bb4'],['C','0:6:A4'],['C7','0:6:G4'],['F',tail?'0:12:F4':'0:18:F4'],['F','']]
+  const bridge=[['Am','0:1:E4 1:1:A4 2:2:C5 4:2:E5'],['E7','0:6:D5'],['Am','0:1:E4 1:1:A4 2:2:C5 4:2:E5'],['E7','0:6:D5'],
+    ['Am','0:1:E4 1:1:A4 2:2:C5 4:2:E5'],['E7','0:6:D5'],['Am','0:2:C5 2:2:C5 4:2:A4'],['D7','0:3:C5 3:3:A4'],['Gm','0:2:Bb4 2:10:A4'],['C7','']]
+  const bars=[['F',''],['F',''],...verse('0:6:F4','0:4:G4 4:2:F4'),...bridge,...verse('0:6:F4','0:6:F4'),...ending(false),['F','']]
+  const score=[],melody=[],notes=[]
+  // Pick order per bar; the tune's string is skipped while it rings.
+  const pattern={1:[3,2,4,2,4,2],2:[3,1,4,1,4,1],3:[4,2,1,2,1,2]}
+  const stringOf=p=>p>=69?1:p>=64?2:3
+  const spans=bars.flatMap(([,line],i)=>parse(line).map(m=>({s:stringOf(m.k),a:i*per+m.u,b:i*per+m.u+m.len})))
+  const busyAt=at=>spans.find(r=>r.a<=at&&at<r.b)?.s||0
+  bars.forEach(([name,line],i)=>{
+    const grip=shape(name),gripOn=s=>grip.find(n=>n.s===s)
+    const cells=new Map(),add=(u,n)=>{if(!cells.has(u))cells.set(u,[]);const ns=cells.get(u);if(!ns.some(m=>m.s===n.s))ns.push(n)}
+    for(const m of parse(line)){
+      const s=stringOf(m.k),f=m.k-OPEN[s],held=gripOn(s)
+      const finger=f?(held?.f===f?held.finger:Math.min(4,Math.max(1,f>4?4:f))):0
+      const n={s,f,finger,d:round(m.len*unit*.99),c:1}
+      add(m.u,n);melody.push({t:round(i*bar+m.u*unit),notes:[{...n}]})
+    }
+    if(i===bars.length-1){for(const n of grip)add(0,{...n,d:round(bar*.95),c:1,v:.7});}
+    else for(let u=0;u<per;u++){
+      const busy=busyAt(i*per+u)
+      const order=busy?pattern[busy]:[3,2,1,2,1,2]
+      let s=order[u]
+      if(s===busy)s=4
+      const g=gripOn(s)||grip[0]
+      if(!cells.get(u)?.some(n=>n.s===g.s))add(u,{s:g.s,f:g.f,finger:g.finger,d:round(unit*(u===0?5:3.2)),c:1,v:u===0?.66:.5})
+    }
+    for(const [u,ns] of [...cells.entries()].sort((a,b)=>a[0]-b[0])){
+      const t=round(i*bar+u*unit)
+      ns.sort((a,b)=>b.s-a.s)
+      score.push({t,notes:ns})
+      for(const n of ns)notes.push([t,OPEN[n.s]+n.f,1,n.d])
     }
   })
-  // Soft chord tones under the tune give the finger-style mode a bass line.
-  chart.forEach(([name],i)=>{
-    const root={C:60,F:65,Fm:65,E7:64,Am:69,A7:69,Dm7:62,G7:67}[name]||60
-    notes.push([round(i*bar),root,.82,round(beat*1.6)])
-  })
-  notes.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
-  const names=[[0,'前奏'],[2,'主歌 · 礼物'],[6,'圣诞树下'],[10,'只想要你'],[14,'愿望成真'],[18,'All I want · 收尾']]
-  const doc={version:1,instrument:'ukulele',title:'All I Want for Christmas Is You',sub:'圣诞只想要你',en:'Ukulele strum study',key:'C',bpm,meter,offset:0,capo:0,duration,
-    notes,chords,segments:names.map(([i,name])=>({t:round(i*bar),name})),wave:[],stem:false,builtin:true,study:'ukulele',cover:6,pattern:'folk',
-    credit:'Mariah Carey、Walter Afanasieff 作曲。弦境尤克里里练习改编（C 调），旋律参考公开字母谱，节奏与和声为改编。',arrangement:'尤克里里弹唱版',
-    ending:(chart.length-1)*bar,pins:[{name:'F → Fm 转小调',a:bar*6,b:bar*10},{name:'愿望成真 · 高音',a:bar*14,b:bar*16}]}
-  doc.wave=wave(notes.map(([t])=>({t,notes:[1]})),duration)
+  const chart=bars.map(([n])=>[n]),duration=round(bars.length*bar)
+  const at=i=>round(i*bar)
+  const doc={version:1,instrument:'ukulele',title:"Can't Help Falling in Love",sub:'情不自禁爱上你',en:'Ukulele fingerstyle study',key:'F',bpm,meter,offset:0,capo:0,duration,
+    notes:notes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]),score,melody,chords:chordList(chart,bar),
+    segments:[{t:0,name:'前奏 · 分解和弦'},{t:at(2),name:'主歌 · Wise men say'},{t:at(10),name:'忍不住爱上你'},{t:at(20),name:'桥段 · Like a river flows'},
+      {t:at(30),name:'主歌 · Take my hand'},{t:at(48),name:'尾声 · 再唱一遍'}],
+    wave:wave(score,duration),stem:false,builtin:true,study:'ukulele',cover:6,pattern:'waltz',writtenCapo:0,
+    credit:'George Weiss、Hugo Peretti、Luigi Creatore 作曲 · 猫王原唱。弦境尤克里里指弹练习改编（F 调），旋律参考公开字母谱，指弹伴奏为改编。',arrangement:'尤克里里指弹版',
+    pins:[{name:'主歌 · 换弦保持旋律',a:at(2),b:at(6)},{name:'桥段 · 快速上行',a:at(20),b:at(24)}]}
   return doc
 }
 
-// 我不难过 chorus, violin, concert A-flat, from the guitar study's lead line
-// one octave up so it lies across the D, A and E strings.
-const ballad=[
-  '0:g 2:g 3:d 7:a 8:a 9:g 13:g 15:f','0:g 1:e 2:d 7:f 8:f 10:f 11:g 12:f','0:d 2:d 7:d 8:e 9:d 11:c 13:E 14:d 15:b',
-  '0:b 1:c 3:c 4:c 8:E 9:d 10:c 12:c 14:b','0:c 3:b 4:c 6:c 8:X 9:d 11:c 13:g 15:g','0:a 2:b 4:d 5:d 9:b 10:a 11:g 12:g 14:f 15:a',
-  '0:b 1:E 3:g 6:g 7:a 8:a 10:g 11:f 12:a 14:c','0:b 2:g 5:d 7:b 8:a 10:f 12:D 14:f','0:g 2:g 3:d 7:a 8:a 9:g 12:b 13:a 15:f',
-  '0:g 1:e 2:d 6:b 7:f 8:f 10:f 12:g 14:a','0:d 2:d 6:f 7:d 8:e 9:d 11:c 13:E 14:d 15:b','0:b 1:c 3:c 4:c 8:E 9:d 10:c 12:c 14:b',
-  '0:c 3:b 4:c 6:c 8:X 9:d 11:c 13:g 14:a 15:g','0:a 2:b 4:d 5:d 8:e 9:b 10:a 11:g 12:g 14:f 15:a','0:b 1:E 3:g 5:b 7:c 8:a 10:g 11:f 12:a 15:c',
-  '0:c 2:g 4:a 6:c 8:b 10:a 12:g','0:G'
-]
-const balladChart=[['G'],['Bm7'],['Dm7','E7'],['Am7'],['Cm7'],['Bm7','Em7'],['Am7','D7'],['G','D7'],['G'],['Bm7'],['Dm7','E7'],['Am7'],['Cm7'],['Bm7','Em7'],['Am7','D7'],['Gsus4','G'],['G']]
-// Guitar string/fret of each symbol in the original study (capo 1).
-const balladPitch={D:50,X:51,E:52,f:54,g:55,a:57,b:59,c:60,d:62,e:64,G:67}
-function violinBallad(){
+// My Heart Will Go On, violin in G major. One long legato line: the verse,
+// the chorus, then the chorus again an octave higher on the E string.
+function heart(){
   useInstrument('violin')
-  const bpm=64,beat=60/bpm,bar=beat*4,unit=beat/4,duration=round(bar*balladChart.length),notes=[],chords=[]
-  balladChart.forEach((names,i)=>names.forEach((name,k)=>{
-    if(k||name!==balladChart[i-1]?.at(-1))chords.push({t:round((i+k/2)*bar),name:transpose(name,1),c:1})
-  }))
-  ballad.forEach((line,i)=>{
-    const points=line.split(' ').map(s=>{const [u,c]=s.split(':');return [+u,c]})
-    points.forEach(([u,c],j)=>{
-      const len=i===ballad.length-1?bar*.95:((points[j+1]?.[0]??16)-u)*unit*.92
-      notes.push([round(i*bar+u*unit),balladPitch[c]+1+12,1,round(len)])
-    })
+  const bpm=100,beat=60/bpm,bar=beat*4,unit=beat/2,line=16
+  const verse=[
+    '0:1:G4 1:1:G4 2:2:G4 4:2:G4 6:1:F#4 7:7:G4',
+    '0:2:G4 2:2:F#4 4:4:G4 8:2:A4 10:2:B4 12:4:A4',
+    '0:1:G4 1:1:G4 2:2:G4 4:2:G4 6:2:F#4 8:2:G4 10:2:G4 12:4:D4',
+    '0:2:G4 2:1:G4 3:1:G4 4:2:G4 6:2:F#4 8:8:G4',
+    '0:2:G4 2:2:F#4 4:4:G4 8:2:A4 10:2:B4 12:4:A4',
+    '0:1:G4 1:1:G4 2:2:G4 4:2:G4 6:2:F#4 8:2:G4 10:2:G4 12:4:D4']
+  const chorus=[
+    '0:3:G4 3:3:A4 6:1:D4 7:3:D5 10:2:C5 12:1:B4 13:3:A4',
+    '0:2:B4 2:1:C5 3:3:B4 6:1:A4 7:1:G4 8:2:F#4 10:1:G4 11:1:G4 12:4:D4',
+    '0:3:G4 3:3:A4 6:1:D4 7:3:D5 10:2:C5 12:1:B4 13:3:A4',
+    '0:1:B4 1:1:C5 2:4:B4 6:1:A4 7:1:G4 8:4:F#4 12:4:G4',
+    '0:2:G4 2:2:F#4 4:2:G4 6:2:A4 8:4:B4 12:2:A4 14:18:G4']
+  const verseChords=[['G'],['D'],['C'],['D'],['G'],['D'],['G'],['D'],['C'],['D'],['G'],['D']]
+  const chorusChords=[['G'],['D'],['C'],['D'],['G'],['D'],['C'],['D'],['G'],['D'],['C'],['G']]
+  const notes=[],sections=[]
+  let cursor=0
+  const play=(lines,shift)=>lines.forEach(text=>{
+    let end=0
+    for(const n of parse(text)){
+      notes.push([round((cursor+n.u)*unit),n.k+shift,1,round(n.len*unit+.04)])
+      end=Math.max(end,n.u+n.len)
+    }
+    cursor+=Math.max(line,Math.ceil(end/line)*line)
   })
-  const names=[[0,'副歌 · 起句'],[2,'小七转属七'],[4,'副歌 · 回应'],[6,'回到主和弦'],[8,'再现 · 长弓'],[12,'连续换弦'],[14,'尾声']]
-  return {version:1,instrument:'violin',title:'我不难过',sub:'旋律版',en:'Violin study',key:'Ab',bpm,meter:4,offset:0,capo:0,duration,
-    notes,chords,segments:names.map(([i,name])=>({t:round(i*bar),name})),wave:wave(notes.map(([t])=>({t,notes:[1]})),duration),stem:false,builtin:true,
-    study:'violin',cover:7,credit:'孙燕姿原唱 · 参考李荣浩版调性。弦境小提琴练习改编，与吉他副歌练习版同一旋律，高八度，降 A 大调。',arrangement:'小提琴旋律版',
-    pins:[{name:'小七转属七 · 换弦',a:bar*2,b:bar*3},{name:'副歌回应 · 连续换把',a:bar*4,b:bar*6}]}
+  sections.push({t:0,name:'主歌 · Every night in my dreams'});play(verse,0)
+  sections.push({t:round(cursor*unit),name:'副歌 · Near, far'});play(chorus,0)
+  sections.push({t:round(cursor*unit),name:'副歌 · 高八度'});play(chorus,12)
+  const duration=round(cursor*unit)
+  const chart=[...verseChords,...chorusChords,...chorusChords]
+  return {version:1,instrument:'violin',title:'My Heart Will Go On',sub:'泰坦尼克号',en:'Violin legato study',key:'G',bpm,meter:4,offset:0,capo:0,duration,
+    notes:notes.sort((a,b)=>a[0]-b[0]),chords:chordList(chart,bar),segments:sections,
+    wave:wave(notes.map(([t])=>({t,notes:[1]})),duration),stem:false,builtin:true,study:'violin',cover:7,
+    credit:'James Horner 作曲 · 席琳·迪翁原唱，电影《泰坦尼克号》主题曲。弦境小提琴练习改编（G 大调），旋律参考公开字母谱，副歌第二遍升高八度。',arrangement:'小提琴连弓版',
+    pins:[{name:'副歌 · 八度跳进 D4 → D5',a:round(12*bar),b:round(14*bar)},{name:'高八度 · E 弦换把',a:round(24*bar),b:round(26*bar)}]}
 }
-const builders={piano:stars,ukulele:christmas,violin:violinBallad}
-export const featured={piano:{title:'City of Stars',sub:'爱乐之城',bpm:88,meter:4},ukulele:{title:'All I Want for Christmas Is You',sub:'圣诞只想要你',bpm:120,meter:4},violin:{title:'我不难过',sub:'旋律版',bpm:64,meter:4}}
+const builders={piano:stars,ukulele:falling,violin:heart}
+export const featured={piano:{title:'City of Stars',sub:'爱乐之城',bpm:88,meter:4},ukulele:{title:"Can't Help Falling in Love",sub:'情不自禁爱上你',bpm:120,meter:3},violin:{title:'My Heart Will Go On',sub:'泰坦尼克号',bpm:100,meter:4}}
 export function featuredSong(id){
   const doc=builders[id]()
   useInstrument(id)

@@ -7,7 +7,7 @@ const hz=p=>440*2**((p-69)/12)
 const even=Array.from({length:25},(_,i)=>40+i*2)
 export const BANKS={
   steel:{dir:'steel',keys:even,sustain:4.4,shape:'pluck'},nylon:{dir:'nylon',keys:even,sustain:4.4,shape:'pluck'},
-  uke:{dir:'nylon',keys:even,sustain:1.7,shape:'pluck',gain:.92},
+  uke:{dir:'nylon',keys:even,sustain:2.6,shape:'pluck',gain:.92},
   piano:{dir:'piano',keys:[36,38,40,41,43,45,47,48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74,76,77,79,81,83,84,86,88,89,91,93,95,96],sustain:4.6,shape:'piano',gain:.82},
   violin:{dir:'violin',keys:[57,60,64,67,69,72,76,79,81,84,88,91,93,96],sustain:5.4,shape:'bow',gain:.62}
 }
@@ -166,7 +166,7 @@ export class Player{
     ns.forEach((n,j)=>{
       let len=event.tech==='×'?.078:(n.d||1.15)/this.speed
       const strength=event.tech==='H'||event.tech==='P'?.76:1
-      this.note(midi(n,this.doc.capo),when+j*(sweep?.014:.003),len,energy*(n.s>=5||n.h==='L'?.91:1)*strength,this.playGen,n.s??(n.k+200),event.tech)
+      this.note(midi(n,this.doc.capo),when+j*(sweep?.014:.003),len,energy*(n.s>=5||n.h==='L'?.91:1)*strength*(n.v??1),this.playGen,n.s??(n.k+200),event.tech)
     })
   }
   tickSound(at,accent=false){

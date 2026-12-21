@@ -77,42 +77,42 @@
       [
         "piano",
         "finger",
-        129
+        257
       ],
       [
         "piano",
         "lead",
-        54
+        112
       ],
       [
         "piano",
         "strum",
-        136
+        264
       ],
       [
         "violin",
         "lead",
-        147
+        114
       ],
       [
         "violin",
         "finger",
-        147
+        114
       ],
       [
         "ukulele",
         "strum",
-        126
+        177
       ],
       [
         "ukulele",
         "finger",
-        74
+        349
       ],
       [
         "ukulele",
         "lead",
-        74
+        69
       ]
     ],
     "capos": 13,
@@ -423,42 +423,42 @@
         [
           "piano",
           "finger",
-          129
+          257
         ],
         [
           "piano",
           "lead",
-          54
+          112
         ],
         [
           "piano",
           "strum",
-          136
+          264
         ],
         [
           "violin",
           "lead",
-          147
+          114
         ],
         [
           "violin",
           "finger",
-          147
+          114
         ],
         [
           "ukulele",
           "strum",
-          126
+          177
         ],
         [
           "ukulele",
           "finger",
-          74
+          349
         ],
         [
           "ukulele",
           "lead",
-          74
+          69
         ]
       ]
     }
@@ -471,6 +471,13 @@
     "撤销 AI 修改",
     "页面不回读密钥",
     "AI 请求只含谱面文字，密钥加密保存"
+  ],
+  "update": [
+    "发现 2.1.1，3 个文件有变化",
+    "损坏的更新包被拒绝",
+    "下载校验完成，提示重启",
+    "重启后提示已更新",
+    "更新只替换变化的文件，原文件备份，硬链接原件未被改写"
   ],
   "print-strum": [
     "strum · pdf",

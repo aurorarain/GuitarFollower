@@ -57,7 +57,7 @@ const DEGREE=['1','#1','2','b3','3','4','#4','5','#5','6','b7','7']
 export function jianpu(p,key='C',center=66){
   const k=String(key||'C'),minor=k.endsWith('m')
   const tonic=((roots[k.replace(/m$/,'')]??0)+(minor?3:0))%12
-  const base=center-5-(((center-5-tonic)%12)+12)%12
+  const base=center-(((center-tonic)%12)+12)%12
   const rel=p-base
   return {d:DEGREE[(rel%12+12)%12],oct:Math.floor(rel/12)}
 }

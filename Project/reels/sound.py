@@ -18,7 +18,7 @@ INTRO, OUTRO = 2.0, 2.0
 EVEN = list(range(40, 89, 2))
 BANKS = {
     'steel': ('steel', EVEN, 4.4, 'pluck', 1), 'nylon': ('nylon', EVEN, 4.4, 'pluck', 1),
-    'uke': ('nylon', EVEN, 1.7, 'pluck', .92),
+    'uke': ('nylon', EVEN, 2.6, 'pluck', .92),
     'piano': ('piano', [36,38,40,41,43,45,47,48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74,76,77,79,81,83,84,86,88,89,91,93,95,96], 4.6, 'piano', .82),
     'violin': ('violin', [57,60,64,67,69,72,76,79,81,84,88,91,93,96], 5.4, 'bow', .62),
 }
@@ -58,7 +58,7 @@ def render(inst):
             ln = .078 if e['tech'] == '×' else (n.get('d') or 1.15)
             strength = .76 if e['tech'] in ('H', 'P') else 1
             low = (n.get('s') or 0) >= 5 or n.get('h') == 'L'
-            gain = energy * (.91 if low else 1) * strength * bank_gain
+            gain = energy * (.91 if low else 1) * strength * bank_gain * (n.get('v') if n.get('v') is not None else 1)
             at = INTRO + e['t'] + j * (.014 if sweep else .003)
             string = n['s'] if n.get('s') is not None else n['k'] + 200
             voices.append([p, at, ln, gain, string])

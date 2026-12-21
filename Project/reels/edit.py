@@ -16,12 +16,12 @@ FONT = r'C:\Windows\Fonts\NotoSansSC-VF.ttf'
 W, H, FPS, INTRO, OUTRO = 1080, 1920, 30, 2.0, 2.0
 LOW = 0x4000
 REELS = {
-    'piano': dict(name='钢琴跟练 · City of Stars', tag='钢琴 · 双手跟练', title='City of Stars', sub='爱乐之城 · 短视频热歌 · 钢琴练习版',
+    'piano': dict(name='钢琴跟练 · City of Stars', tag='钢琴 · 双手跟练', title='City of Stars', sub='爱乐之城 · 短视频热歌 · 钢琴完整版',
                   line='88 BPM  ·  B 小调  ·  卷帘谱 + 指法', color=(169, 200, 255)),
-    'ukulele': dict(name='尤克里里跟练 · All I Want for Christmas Is You', tag='尤克里里 · 指弹跟练', title='All I Want for\nChristmas Is You',
-                    sub='圣诞只想要你 · 短视频热歌 · C 调练习版', line='120 BPM  ·  C 大调  ·  四线谱 + 和弦按法', color=(143, 227, 196)),
-    'violin': dict(name='小提琴跟练 · 我不难过', tag='小提琴 · 旋律跟练', title='我不难过', sub='短视频热歌 · 小提琴旋律版',
-                   line='64 BPM  ·  降 A 大调  ·  指位谱 + 简谱 + 弓法', color=(245, 173, 125)),
+    'ukulele': dict(name="尤克里里跟练 · Can't Help Falling in Love", tag='尤克里里 · 指弹跟练', title="Can't Help\nFalling in Love",
+                    sub='情不自禁爱上你 · 尤克里里指弹版', line='120 BPM  ·  F 大调 3/4  ·  四线谱 + 分解和弦', color=(143, 227, 196)),
+    'violin': dict(name='小提琴跟练 · My Heart Will Go On', tag='小提琴 · 连弓跟练', title='My Heart\nWill Go On', sub='泰坦尼克号主题曲 · 小提琴版',
+                   line='100 BPM  ·  G 大调  ·  指位谱 + 简谱 + 弓法', color=(245, 173, 125)),
 }
 
 def font(size, weight='Bold'):

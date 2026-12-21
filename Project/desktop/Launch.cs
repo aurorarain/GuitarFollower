@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Linq;
 using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
@@ -15,6 +17,21 @@ static class Launch {
 
     [STAThread] public static int Main(string[] args) {
         try {
+            // "--wait <pid>": a restart after an update waits for the old window to close.
+            if(args.Length>=2&&args[0]=="--wait"){
+                int pid;
+                if(int.TryParse(args[1],out pid))try{Process.GetProcessById(pid).WaitForExit(20000);}catch{}
+                args=args.Skip(2).ToArray();
+            }
+            Updater.Apply(Updater.Home(args));
+#if !QA
+            if(Updater.RestartRequested){
+                // The launcher itself was replaced: start the new one.
+                Process.Start(new ProcessStartInfo(Application.ExecutablePath,string.Join(" ",args.Select(a=>"\""+a.Replace("\"","")+"\""))){UseShellExecute=false});
+                return 0;
+            }
+#endif
+            Updater.RestartRequested=false;
             string[] required={
                 "Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll",
                 @"web\index.html",@"web\startup.js",@"web\assets\midnight.glb",@"engine\analyze.py",
@@ -26,6 +43,10 @@ static class Launch {
             }
             AppDomain.CurrentDomain.AssemblyResolve+=ResolveComponent;
             FretFlow.Run(args);
+#if !QA
+            if(Updater.RestartRequested)
+                Process.Start(new ProcessStartInfo(Application.ExecutablePath,"--wait "+Process.GetCurrentProcess().Id){UseShellExecute=false});
+#endif
             return Environment.ExitCode;
         } catch(Exception ex){
 #if QA

@@ -1,10 +1,10 @@
-﻿# 弦境 FretFlow · GuitarFollower
+# 弦境 FretFlow · GuitarFollower
 
 扒谱跟练室，支持木吉他、钢琴、小提琴、尤克里里。导入一段音频或视频，本机分离声部、识别音符，按乐器生成六线谱、钢琴卷帘谱、小提琴指位谱或尤克里里四线谱，再配合指板与琴键动画、慢速循环和麦克风听弹来跟练。
 
 ![弦境封面](Film/弦境%20·%20封面.jpg)
 
-Windows x64 · 默认完全离线 · 轻薄本核显即可 · 可选用自己的 AI 密钥校对
+Windows x64 · 默认完全离线 · 轻薄本核显即可 · 可选用自己的 AI 密钥校对 · 软件内增量更新
 
 ## 功能
 
@@ -18,13 +18,14 @@ Windows x64 · 默认完全离线 · 轻薄本核显即可 · 可选用自己的
 | 智能跟练 | 麦克风听弹，弹对继续，错音记入复练 |
 | 难句训练 | 自动分段，A–B 循环，35%–150% 变速并保持音高，逐轮提速 |
 | 自由改谱 | 改弦品、指法、节拍，同音换弦，「待核对」逐处对照原声 |
+| 软件内更新 | 帮助 → 检查更新：从 GitHub Releases 只下载有变化的文件，逐个核对 SHA-256，重启后替换并备份旧文件；运行库或模型变化时提示下载完整版 |
 | 导出 | PDF 谱、MIDI、MusicXML（钢琴双谱表、小提琴五线谱带指法、弦乐 TAB）、完整弦境工程 |
 
 扒谱使用本地模型，复杂混音仍可能漏音或多音，需要人工校对。听弹已用乐器采样信号测试，尚未用实体乐器逐一实测。AI 校对只用本机模拟接口测试过。
 
 ## 下载使用
 
-软件本体包含 Python 运行时、WebView2、FFmpeg 和识谱模型，合计约 1.3 GB，超过 Git 单文件上限，因此没有放进仓库。请到 Releases 下载便携版 ZIP（2.0 版 ZIP 尚未上传，下面是 1.0 版）：
+软件本体包含 Python 运行时、WebView2、FFmpeg 和识谱模型，合计约 1.3 GB，超过 Git 单文件上限，因此没有放进仓库。请到 Releases 下载便携版 ZIP（2.1 版尚未上传，下面是 1.0 版；从 2.1 起可在软件内更新）：
 
 **[FretFlow-1.0-Windows-x64-Portable.zip](https://github.com/aurorarain/GuitarFollower/releases/download/v1.0/FretFlow-1.0-Windows-x64-Portable.zip)**（约 616 MB，[发布页](https://github.com/aurorarain/GuitarFollower/releases/tag/v1.0)）
 
@@ -34,7 +35,7 @@ SHA-256：`eb2a01ce788951866306fdbd614390d3da3b2e784a7bd0e1b2f21bbb5c8fb34a`
 
 ## 跟练资料
 
-2.0 的三条竖屏跟练片（钢琴《City of Stars》、尤克里里《All I Want for Christmas Is You》、小提琴《我不难过》）录的是软件内置练习曲，制作脚本在 [Project/reels](Project/reels/制作说明.md)，成片没有放进仓库。
+2.1 的三条竖屏跟练片（钢琴《City of Stars》、尤克里里《Can't Help Falling in Love》、小提琴《My Heart Will Go On》）录的是软件内置练习曲，制作脚本在 [Project/reels](Project/reels/制作说明.md)，成片没有放进仓库。
 
 《流行的云》的跟练资料在 [Film/抖音版-流行的云/跟练资料](Film/抖音版-流行的云/跟练资料)：校订六线谱 PDF、可直接拖进弦境的 `.fretflow` 工程、MIDI 和 MusicXML。展示视频没有放进仓库。
 ## 仓库结构
@@ -84,7 +85,7 @@ Film/                    封面、发布文案、《流行的云》跟练资料
 - 内置《我不难过》为参考原曲调性自行编写的副歌练习段，不含商业录音。
 - 《晚风来信》《木窗边的雨》《沿着海岸》为本项目编写的练习曲，曲名可能与其他作品重名。
 - 《流行的云》为岸部真明作曲，本仓库中的是用钢弦吉他采样自行编排的纯木吉他版本，仅用于演示软件，未获得原曲的传播授权。
-- 钢琴《City of Stars》（Justin Hurwitz）、尤克里里《All I Want for Christmas Is You》（Mariah Carey、Walter Afanasieff）、小提琴《我不难过》为弦境的练习改编，旋律参考公开字母谱或吉他练习版，不含商业录音，未获原曲传播授权。
+- 钢琴《City of Stars》（Justin Hurwitz）、尤克里里《Can't Help Falling in Love》（Weiss、Peretti、Creatore）、小提琴《My Heart Will Go On》（James Horner）为弦境的练习改编，旋律参考公开字母谱，不含商业录音，未获原曲传播授权。
 - 钢琴与小提琴示范音色来自 VSCO 2 社区版（tonejs-instruments 整理，CC BY 3.0）。
 - 软件制作有 AI 辅助。
 

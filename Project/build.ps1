@@ -15,5 +15,5 @@ $opt = @(
 )
 $program = '启动弦境.exe'
 if ($QA) { $opt += '/define:QA'; $program = 'StudioQA.exe' }
-& $compiler @opt "/out:$PortableRoot\$program" "$PSScriptRoot\desktop\Launch.cs" "$PSScriptRoot\desktop\Studio.cs"
+& $compiler @opt "/out:$PortableRoot\$program" "$PSScriptRoot\desktop\Launch.cs" "$PSScriptRoot\desktop\Studio.cs" "$PSScriptRoot\desktop\Updater.cs"
 if ($LASTEXITCODE) { throw 'Desktop build failed.' }

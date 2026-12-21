@@ -18,7 +18,7 @@ performance.now=()=>clock
 const ready=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
 const capture=async name=>{const start=queue.length;msg('shot',{name,format:'jpg'});await wait(()=>queue.slice(start).some(x=>x.type==='captured'&&x.name===name),20000)}
 if(BEGIN===0)note.push({doc:{title:doc.title,instrument:doc.instrument,bpm:doc.bpm,meter:doc.meter,duration:doc.duration,key:doc.key,capo:doc.capo},
-  track:track.map(e=>({t:e.t,tech:e.tech||'',notes:e.notes.map(n=>({s:n.s,f:n.f,k:n.k,h:n.h,d:n.d}))})),tone:player.tone,
+  track:track.map(e=>({t:e.t,tech:e.tech||'',notes:e.notes.map(n=>({s:n.s,f:n.f,k:n.k,h:n.h,d:n.d,v:n.v}))})),tone:player.tone,
   open:Object.values(document.body.dataset),dpr:devicePixelRatio,size:[innerWidth,innerHeight]})
 const stamp=realNow()
 let wasPlaying=null

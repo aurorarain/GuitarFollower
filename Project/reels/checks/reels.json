@@ -1,45 +1,45 @@
 [
   {
-    "file": "小提琴跟练 · 我不难过.mp4",
+    "file": "小提琴跟练 · My Heart Will Go On.mp4",
     "streams": 2,
     "size": [
       1080,
       1920
     ],
     "fps": "30/1",
-    "frames": 2032,
-    "seconds": 67.733,
+    "frames": 2712,
+    "seconds": 90.4,
     "packets": {
-      "0": 2032,
-      "1": 3174
+      "0": 2712,
+      "1": 4239
     },
     "dts_increasing": true,
     "decode_errors": "",
-    "lufs": -14.2,
-    "true_peak": -1.4,
-    "sha256": "2fb3455b5ba5f186109530fc558ea603ee7656f324c024719d38e365907ee8d0",
-    "bytes": 14522729
+    "lufs": -13.6,
+    "true_peak": -2.8,
+    "sha256": "0bb55b96a2068ac40dc2d0ea7c72e3897b4d421576431633f92d5fd6d97c8a47",
+    "bytes": 15200096
   },
   {
-    "file": "尤克里里跟练 · All I Want for Christmas Is You.mp4",
+    "file": "尤克里里跟练 · Can't Help Falling in Love.mp4",
     "streams": 2,
     "size": [
       1080,
       1920
     ],
     "fps": "30/1",
-    "frames": 1380,
-    "seconds": 46.0,
+    "frames": 2775,
+    "seconds": 92.5,
     "packets": {
-      "0": 1380,
-      "1": 2158
+      "0": 2775,
+      "1": 4337
     },
     "dts_increasing": true,
     "decode_errors": "",
-    "lufs": -13.9,
-    "true_peak": -1.5,
-    "sha256": "1bc60ffac6a8df7a7752de3e02ba59743dad2d037ecc00d1101da0a8e3b56ecf",
-    "bytes": 8028416
+    "lufs": -13.8,
+    "true_peak": -1.4,
+    "sha256": "ad40490c02f19c40c4338accf19e4b0684dd9107174047a8a089ee6bc15a912c",
+    "bytes": 24349441
   },
   {
     "file": "钢琴跟练 · City of Stars.mp4",
@@ -49,17 +49,17 @@
       1920
     ],
     "fps": "30/1",
-    "frames": 1511,
-    "seconds": 50.367,
+    "frames": 2820,
+    "seconds": 94.0,
     "packets": {
-      "0": 1511,
-      "1": 2361
+      "0": 2820,
+      "1": 4408
     },
     "dts_increasing": true,
     "decode_errors": "",
-    "lufs": -13.8,
+    "lufs": -14.0,
     "true_peak": -1.5,
-    "sha256": "e53e63a4c50b6917b54312494c5fbd403d7bab7508de8843e5621f16d2ed2c99",
-    "bytes": 10563926
+    "sha256": "78356f203e8b30d8997056ef6ea5b810d59a7b16bde3a536c85320c2738096c2",
+    "bytes": 20610546
   }
 ]

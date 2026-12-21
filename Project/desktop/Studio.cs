@@ -21,7 +21,7 @@ using System.Reflection;
 [assembly:AssemblyTitle("弦境 FretFlow")]
 [assembly:AssemblyProduct("弦境 · 吉他 钢琴 小提琴 尤克里里练习室")]
 [assembly:AssemblyDescription("本机音视频扒谱、编配与跟练")]
-[assembly:AssemblyVersion("2.0.0.0")]
+[assembly:AssemblyVersion("2.1.0.0")]
 
 static class FretFlow {
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr mode);
@@ -429,6 +429,33 @@ sealed class Studio : Form {
             }finally{if(File.Exists(file))File.Delete(file);}
         }
     }
+    Updater.Plan updatePlan;
+    bool updating;
+    async Task UpdateCheck(bool quiet){
+        if(updating)return;
+        updating=true;
+        try{
+            var state=await Updater.Check(p=>updatePlan=p);
+            Post(new{type="update",quiet=quiet,info=state});
+        }catch(Exception e){
+            Post(new{type="update",quiet=quiet,info=new{state="error",message=Plain(e)}});
+        }finally{updating=false;}
+    }
+    async Task UpdateDownload(){
+        if(updating||updatePlan==null)return;
+        updating=true;
+        int sent=-1;
+        try{
+            await Updater.Download(updatePlan,home,p=>{if(p/2!=sent/2){sent=p;Post(new{type="update",info=new{state="progress",percent=p}});}});
+            Post(new{type="update",info=new{state="ready",version=updatePlan.Version}});
+        }catch(Exception e){
+            Post(new{type="update",info=new{state="error",message=Plain(e)}});
+        }finally{updating=false;}
+    }
+    static string Plain(Exception e){
+        if(e is HttpRequestException||e is TaskCanceledException||e is WebException)return "无法连接 GitHub，请检查网络后重试。";
+        return e.Message;
+    }
     string AiFile{get{return Path.Combine(home,"ai.dat");}}
     System.Threading.CancellationTokenSource aiCancel;
     Dictionary<string,object> AiConfig(){
@@ -507,6 +534,8 @@ sealed class Studio : Form {
             switch(S(d,"type")) {
                 case "ready":
                     started=true;OnResize(EventArgs.Empty);
+                    Post(new{type="version",local=Updater.LocalVersion().ToString()});
+                    {var notice=Updater.TakeNotice(home);if(notice!=null)Post(notice);}
                     if(!qa&&argv.Length>0&&File.Exists(argv[0]))Pick(argv[0]);
                     else if((!qa||File.Exists(Path.Combine(shots,"resume.flag")))&&id!=""&&id!="demo")LoadScore(id);
                     else Post(new{type="missing"});
@@ -549,6 +578,15 @@ sealed class Studio : Form {
                 case "export":await Export(d);break;
                 case "log":Log(S(d,"message"));break;
                 case "aiStatus":AiStatus();break;
+                case "updateCheck":await UpdateCheck(S(d,"quiet")=="True");break;
+                case "updateDownload":await UpdateDownload();break;
+                case "updateRestart":
+                    if(task!=null){Error("正在扒谱，请等分析完成后再重启更新。");break;}
+                    Updater.RestartRequested=true;closing=true;Close();break;
+                case "openRelease":
+                    var page=S(d,"url");
+                    if(page.StartsWith(Updater.Page))Process.Start(new ProcessStartInfo(page){UseShellExecute=true});
+                    break;
                 case "aiSave":AiSave(S(d,"url"),S(d,"model"),S(d,"key"));AiStatus();break;
                 case "aiClear":try{File.Delete(AiFile);}catch{}AiStatus();break;
                 case "aiCancel":if(aiCancel!=null)aiCancel.Cancel();break;

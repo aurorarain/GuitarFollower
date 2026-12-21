@@ -951,9 +951,10 @@ function help(){
   dialog('弦境使用指南',
     '<div class="guideIntro">'+row('importOptions','先挑一段来练','file-music','拖入本地音视频，或在导入菜单中指定起止时间。')+
     row('noteHelp','看懂六线谱与模拟指板','hand','点击琴弦试听，点和弦看指法图，开启改谱可加音和改品位。')+
-    row('instructions','拆段、循环与听弹','repeat','波形上拖选难句。听弹模式会等你弹对再前进。')+'</div>'+cut+
+    row('instructions','拆段、循环与听弹','repeat','波形上拖选难句。听弹模式会等你弹对再前进。')+
+    row('update','检查更新','download','当前版本 '+appVersion+' · 只下载有变化的文件，不用重新下载整个软件。')+'</div>'+cut+
     '<div class="helpGrid">'+Object.entries({'Space':'播放 / 暂停 · 听弹时跳过','← →':'逐音试听','↑ ↓':'切换乐句','D':'难句与收藏','S':'从播放线拆段','L':'循环当前乐句','[ ]':'记下 A / B 点','− +':'缩放琴谱','E':'改谱','Ctrl Z / Y':'撤销 / 重做','Ctrl O':'导入音视频','K':'节拍器','W':'听弹跟练','T':'调音器','F':'全屏','M':'静音','Esc':'关闭面板 / 退出全屏'}).map(([key,t])=>line(t,'<kbd>'+key+'</kbd>')).join('')+'</div>'+
-    hint('弦境 FretFlow 2.0 · 吉他、钢琴、小提琴、尤克里里 · 扒谱与跟练默认全程在本机完成，只有你主动使用 AI 校对时才联网。'),true)
+    hint('弦境 FretFlow '+appVersion+' · 吉他、钢琴、小提琴、尤克里里 · 扒谱与跟练默认全程在本机完成，只有你主动使用 AI 校对或检查更新时才联网。'),true)
 }
 function instructions(){
   dialog('快速练熟一个难句','<ol class="how"><li>用波形定位。拖出一段立即设为循环，按 L 可切回正常播放。</li><li>精确拆段时，先用方向键找准音，再按 S。点击六线谱旁的乐句名，可以改名、合并或循环。</li><li>从 50% 或 75% 速度开始。勾选逐轮提速后，播放每循环一遍提速 5%，最高到原速。</li><li>戴上耳机，开启听弹，弹出提示的目标音。重复的同一个音需要重新拨弦。空格跳过，按 W 暂停，失误位置可单独复练。</li><li>遇到误判先用调音器核对。完整歌曲中吉他不够清楚时，尝试导入吉他独奏片段。</li></ol>'+foot('help','返回指南'))
@@ -1168,6 +1169,43 @@ function aiApply(){
   doc.tracks={};aiPlan=null
   dismiss();applyMode(mode,true);schedule();toast('已应用 AI 校对 · Ctrl + Z 可撤销')
 }
+// In-app updates. The shell talks to GitHub; the page only shows states.
+let appVersion='2.0.0',updateInfo=null,updateBusy=false
+const mb=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(n<10485760?1:0)+' MB'
+function updatePanel(info=updateInfo){
+  updateInfo=info
+  const s=info?.state
+  const head='<div class="aiState'+(s==='available'||s==='ready'?' on':'')+'"><b></b><span>当前版本 '+esc(appVersion)+(info?.version&&s!=='latest'?' · 最新 '+esc(info.version):'')+'</span></div>'
+  let body='',buttons=''
+  if(!s||s==='checking'){body=hint('正在连接 GitHub 查看最新版本……');buttons=btn('dismiss','关闭')}
+  else if(s==='latest'){body='<p style="margin-top:14px">已经是最新版本。</p>';buttons=btn('dismiss','好的','','primary')}
+  else if(s==='available'){
+    body=(info.notes?'<div class="aiDiff"><div style="display:block;white-space:pre-wrap">'+esc(String(info.notes).slice(0,1500))+'</div></div>':'')+
+      hint('需要下载 '+mb(info.size)+'，替换 '+info.changed+' 个文件。曲库、改谱和设置都不会动。下载完成后重启即可生效，旧文件会自动备份。')
+    buttons=btn('dismiss','以后再说')+btn('updateDownload','下载更新 · '+mb(info.size),'download','primary')
+  }else if(s==='progress'){
+    body='<div id="progress"><b style="width:'+info.percent+'%"></b></div><div class="line"><span>正在下载并校验</span><b class="gold">'+info.percent+'%</b></div>'
+    buttons=btn('dismiss','后台继续')
+  }else if(s==='ready'){
+    body='<p style="margin-top:14px">新版本 '+esc(info.version)+' 已下载并校验完成。</p>'+hint('重启弦境后自动替换，大约几秒钟。')
+    buttons=btn('dismiss','下次启动时更新')+btn('updateRestart','立即重启更新','rotate-ccw','primary')
+  }else if(s==='full'){
+    body='<p>新版本 '+esc(info.version||'')+' 更换了运行库或识谱模型，需要到发布页下载完整版。</p>'+hint('解压新版本后直接使用即可，曲库保存在系统用户目录，不会丢失。')
+    buttons=btn('dismiss','关闭')+btn('openRelease','打开发布页','download','primary','data-n="'+esc(info.page||'')+'"')
+  }else if(s==='error'){body='<p>'+esc(info.message||'检查更新失败。')+'</p>';buttons=btn('dismiss','关闭')+btn('updateCheck','重试','rotate-ccw','primary')}
+  dialog('检查更新',head+body+cut+check('autoUpdate','启动时自动检查更新')+hint('关闭时弦境不会主动联网。更新文件来自 GitHub 发布页，并逐个核对 SHA-256。')+'<div class="btns">'+buttons+'</div>')
+}
+function updateMessage(m){
+  const info=m.info
+  if(m.quiet){
+    if(info.state==='available'||info.state==='full'){updateInfo=info;toast('发现新版本 '+info.version+' · 点右下角「?」→ 检查更新',6000)}
+    return
+  }
+  updateBusy=info.state==='progress'
+  if(info.state==='progress'&&!$('#modalTitle')?.textContent.includes('检查更新')){updateInfo=info;return}
+  if(modal.open&&$('#modalTitle')?.textContent!=='检查更新'&&info.state!=='ready')return
+  updatePanel(info)
+}
 let full=false
 function quit(){save();listener.close();send('quit')}
 function beforeClose(busy){
@@ -1184,6 +1222,9 @@ Object.assign(controls,{
   hide,dismiss,quit,stay:()=>{showJob()},minimize:()=>send('minimize'),maximize:()=>send('maximize'),close:()=>send('close'),full:()=>send('full'),
   instrument:instrumentPanel,pickInstrument,importAs:b=>{prefs.importAs=dataKey(b);prefsSave();openImport()},
   ai:aiPanel,aiSave:()=>aiSave(),aiRun,aiApply,aiClear:()=>{send('aiClear');aiInfo={configured:false,url:'',model:''};aiPanel()},aiCancel:()=>{aiJob++;send('aiCancel');dismiss()},
+  update:()=>{if(!updateBusy&&updateInfo?.state!=='ready'){send('updateCheck');updatePanel({state:'checking'})}else updatePanel()},
+  updateCheck:()=>{send('updateCheck');updatePanel({state:'checking'})},updateDownload:()=>{send('updateDownload');updatePanel({state:'progress',percent:0})},
+  updateRestart:()=>{save();send('updateRestart')},openRelease:b=>send('openRelease',{url:dataKey(b)}),
   library:openLibrary,archives:()=>send('library',{view:archiveView?'songs':'archive'}),restore:b=>send('restore',{id:dataKey(b)}),study:b=>study(studyKey(dataKey(b)),true),open:b=>{save();send('open',{id:dataKey(b)})},confirmArchive:archiveDialog,
   archive:b=>{if(id===dataKey(b))study(3);send('archive',{id:dataKey(b)});openLibrary()},
   pick:()=>{pause();dismiss();hide();pendingImport={start:0,end:0};send('pick')},
@@ -1261,6 +1302,12 @@ chrome.webview.addEventListener('message',e=>{
     case 'beforeClose':beforeClose(m.busy);break
     case 'aiStatus':aiInfo={configured:!!m.configured,url:m.url||'',model:m.model||''};break
     case 'aiReply':aiReply(m);break
+    case 'version':appVersion=m.local;if(prefs.autoUpdate)send('updateCheck',{quiet:true});break
+    case 'update':
+      if(m.state==='applied')toast('已更新到弦境 '+m.version,5000)
+      else if(m.state==='failed')warn('更新没有完成，已恢复原来的版本：'+m.message)
+      else updateMessage(m)
+      break
   }
 })
 document.addEventListener('click',e=>{
@@ -1370,7 +1417,7 @@ icons()
 let seed=20261218
 const rnd=()=>{seed=seed*16807%2147483647;return seed}
 $('#glints').innerHTML=Array.from({length:75},()=>'<i style="left:'+rnd()*100+'%;top:'+rnd()*100+'%;opacity:'+(.12+rnd()*.5)+';--d:'+(.55+rnd()*1.85)+'px"></i>').join('')
-if(location.search==='?qa=1')window.lab={get doc(){return doc},get mode(){return mode},get editing(){return editing},get track(){return track},get id(){return id},get waiting(){return waiting},get prefs(){return prefs},player,listener,get neck(){return neck},get board(){return board},timeline,load,study,save,tick,applyMode,seek,setLoop,listen,selectNote,insertAt,heard,run,controls,hide,render,dismiss,advance}
+if(location.search==='?qa=1')window.lab={get doc(){return doc},get mode(){return mode},get editing(){return editing},get track(){return track},get id(){return id},get waiting(){return waiting},get prefs(){return prefs},get appVersion(){return appVersion},get updateInfo(){return updateInfo},player,listener,get neck(){return neck},get board(){return board},timeline,load,study,save,tick,applyMode,seek,setLoop,listen,selectNote,insertAt,heard,run,controls,hide,render,dismiss,advance}
 send('aiStatus')
 const previous=get('lastSong','demo')
 study(get('lastDemo',3))

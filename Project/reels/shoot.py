@@ -12,20 +12,29 @@ WORK = Path(os.environ.get('FRETFLOW_REEL_WORK', r'D:\ai_work_space\fretflow_wor
 os.environ['FRETFLOW_WORK'] = str(WORK)
 import run as qa
 
-SONGS = {'piano': ('finger', 46.4), 'ukulele': ('finger', 42.0), 'violin': ('lead', 63.75)}
+# Practice mode filmed per instrument. Length comes from track.json, written by the first chunk.
+SONGS = {'piano': 'finger', 'ukulele': 'finger', 'violin': 'lead'}
 INTRO, OUTRO, FPS = 2.0, 2.0, 30
 W, H = int(os.environ.get('REEL_W', 1080)), int(os.environ.get('REEL_H', 1920))
 
+def frames_for(out):
+    seconds = json.loads((out / 'track.json').read_text('utf8'))['doc']['duration']
+    return round((INTRO + seconds + OUTRO) * FPS)
+
 def shoot(inst, chunk=600, limit=None):
-    mode, seconds = SONGS[inst]
-    total = limit or round((INTRO + seconds + OUTRO) * FPS)
+    mode = SONGS[inst]
     out = WORK / inst
+    total = limit or 600
     frames = out / 'frames'
     frames.mkdir(parents=True, exist_ok=True)
     body = (HERE / 'take.js').read_text('utf8')
-    for begin in range(0, total, chunk):
+    begin = 0
+    while begin < total:
         end = min(total, begin + chunk)
         if all((frames / f'f{k:05}.jpg').is_file() for k in range(begin, end)) and (out / 'track.json').is_file():
+            begin = end
+            if not limit:
+                total = frames_for(out)
             continue
         folder = out / f'c{begin:05}'
         if folder.exists():
@@ -45,6 +54,9 @@ def shoot(inst, chunk=600, limit=None):
             (folder / f'f{k:05}.jpg').replace(frames / f'f{k:05}.jpg')
         time.sleep(1.5)
         shutil.rmtree(folder, ignore_errors=True)
+        begin = end
+        if not limit:
+            total = frames_for(out)
     return total
 
 if __name__ == '__main__':
