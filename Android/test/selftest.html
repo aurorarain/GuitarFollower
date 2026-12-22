@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<script src="web/android.js"></script></head>
+<body><pre id="out">running</pre>
+<script>
+const msgs=[];chrome.webview.addEventListener('message',e=>msgs.push(e.data))
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+const log=[];const ok=(c,s)=>log.push((c?'PASS ':'FAIL ')+s)
+;(async()=>{
+  try{
+    const F=window.__ffLite
+    // 1. import a desktop project with recorded stems
+    const big=new Uint8Array(await (await fetch('ready.fretflow')).arrayBuffer())
+    const id=await F.importBytes('ready.fretflow',big);await wait(50)
+    const sc=msgs.find(m=>m.type==='score'&&m.id===id)
+    ok(sc&&JSON.parse(sc.data).version===1,'import .fretflow posts score '+(sc&&JSON.parse(sc.data).title))
+    const song=await F.getSong(id);ok(song&&song.meta.title,'stored in library: '+song.meta.title)
+    for(const s of ['original.mp3','guitar.mp3','backing.mp3']){const b=await F.getFile(id+'/'+s);log.push('  stem '+s+' '+(b?b.size:'-'))}
+    const r=await fetch('https://audio.fretflow.local/'+id+'/original.mp3');ok(r.ok&&(await r.blob()).size>1000,'local audio host serves original.mp3')
+    const miss=await fetch('https://audio.fretflow.local/'+id+'/nothing.mp3');ok(miss.status===404,'missing stem is 404')
+    // 2. library / archive / restore
+    msgs.length=0;chrome.webview.postMessage(JSON.stringify({type:'library'}));await wait(80)
+    ok(msgs.some(m=>m.type==='library'&&m.songs.some(s=>s.id===id)),'library lists the song')
+    msgs.length=0;chrome.webview.postMessage(JSON.stringify({type:'archive',id}));await wait(80)
+    ok(msgs.some(m=>m.type==='library'&&!m.songs.some(s=>s.id===id)),'archive hides it')
+    msgs.length=0;chrome.webview.postMessage(JSON.stringify({type:'restore',id}));await wait(80)
+    ok(msgs.some(m=>m.type==='library'&&m.songs.some(s=>s.id===id)),'restore brings it back')
+    // 3. save edits
+    const edited=JSON.parse(sc.data);edited.title='改过的标题'
+    chrome.webview.postMessage(JSON.stringify({type:'save',id,title:edited.title,bpm:edited.bpm,duration:edited.duration,instrument:'guitar',content:JSON.stringify(edited)}));await wait(80)
+    ok((await F.getSong(id)).meta.title==='改过的标题','save updates score and meta')
+    // 4. ready resumes the last song
+    msgs.length=0;chrome.webview.postMessage(JSON.stringify({type:'ready',id}));await wait(80)
+    ok(msgs.some(m=>m.type==='score'&&m.id===id)&&msgs.some(m=>m.type==='version'),'ready resumes last song')
+    // 5. zip round trip with the small project
+    const small=new Uint8Array(await (await fetch('small.fretflow')).arrayBuffer())
+    const files=await F.unzip(small,['score.json']);const text=new TextDecoder().decode(files['score.json'])
+    const z=F.zip([{name:'score.json',data:files['score.json']}])
+    const back=await F.unzip(z,['score.json']);ok(new TextDecoder().decode(back['score.json'])===text,'zip/unzip round trip')
+    let bin='';for(const b of z)bin+=String.fromCharCode(b);log.push('ZIP64 '+btoa(bin))
+    // 6. audio is refused with the lite notice
+    msgs.length=0;const none=await F.importBytes('song.mp3',new Uint8Array([1,2,3]));await wait(30)
+    ok(none===null&&!document.getElementById('ffNotice').hidden&&document.getElementById('ffNotice').textContent.includes('不支持离线自动识别'),'audio shows the lite notice')
+    // 7. bad file
+    let bad='';try{await F.importBytes('x.json',new TextEncoder().encode('{"a":1}'))}catch(e){bad=e.message};ok(bad.includes('无法识别'),'invalid json rejected: '+bad)
+  }catch(e){log.push('ERROR '+e.stack)}
+  document.getElementById('out').textContent=log.join('\n');document.title='done'
+})()
+</script></body></html>

@@ -1,0 +1,17 @@
+/* 弦境安卓精简版：去掉电脑窗口按钮和精简版不支持的入口 */
+[data-do=minimize],[data-do=maximize],[data-do=close],[data-do=importOptions],[data-do=full],#aiButton{display:none!important}
+html.android,html.android body{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+.ffLite{margin-left:6px;height:30px;padding:0 10px;border-radius:15px;border:1px solid rgba(255,214,120,.45);
+  background:rgba(255,214,120,.1);color:#ffd678;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+#ffNotice{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
+  background:rgba(4,5,8,.62);backdrop-filter:blur(3px);padding:20px}
+#ffNotice[hidden]{display:none}
+#ffNotice .ffCard{max-width:620px;width:100%;background:#151821;color:#ecebe6;border:1px solid rgba(255,255,255,.1);
+  border-radius:18px;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.5);font-size:15px;line-height:1.65}
+#ffNotice h2{margin:0 0 10px;font-size:20px;color:#ffd678}
+#ffNotice p{margin:0 0 10px}
+#ffNotice ul{margin:0;padding-left:18px}
+#ffNotice li{margin:6px 0}
+#ffNotice b{color:#fff}
+#ffNotice .ffBtns{display:flex;justify-content:flex-end;margin-top:14px}
+#ffNotice .ffBtns button{height:40px;padding:0 22px;border-radius:20px;border:0;background:#f2b96a;color:#1b130a;font-weight:800;font-size:15px}
