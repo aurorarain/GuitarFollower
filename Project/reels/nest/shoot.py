@@ -11,7 +11,9 @@ WORK = Path(os.environ.get('FRETFLOW_REEL_WORK', r'D:\ai_work_space\fretflow_wor
 os.environ['FRETFLOW_WORK'] = str(WORK)
 import run as qa
 
-FPS, BPM, BARS = 30, 112, 20
+sys.path.insert(0, str(HERE))
+import firstsong
+FPS, BPM, BARS = 30, firstsong.BPM, firstsong.BARS
 BAR = 240 / BPM
 ENTRY = {'violin': 0, 'ukulele': 0, 'guitar': 0, 'piano': 0}
 END = round((BARS * BAR + .8) * FPS)

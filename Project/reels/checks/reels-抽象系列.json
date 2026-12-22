@@ -7,17 +7,17 @@
       1920
     ],
     "fps": "30/1",
-    "frames": 1516,
-    "seconds": 50.533,
+    "frames": 5305,
+    "seconds": 176.833,
     "packets": {
-      "0": 1516,
-      "1": 2368
+      "0": 5305,
+      "1": 8287
     },
     "dts_increasing": true,
     "decode_errors": "",
-    "lufs": -13.3,
+    "lufs": -13.2,
     "true_peak": -1.4,
-    "sha256": "00b9ff71793e992c99f398b06b318bfc4d1aff0ad3e6ead29753bf2ae221f258",
-    "bytes": 15630568
+    "sha256": "11d624f0a36e4e8dc710723af3a8c743406927bfc62e41c611d58703880e3d33",
+    "bytes": 52086368
   }
 ]
