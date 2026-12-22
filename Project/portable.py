@@ -7,9 +7,12 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FOLDER = '弦境便携版'
 VERSION = '2.1.0'
-ARCHIVE = ROOT / f'002-弦境-{VERSION}-Windows-x64-便携版.zip'
+# One folder per version holds everything published for it: the Windows ZIP,
+# the Android ZIP and the two in-app update assets. File names match GitHub.
+RELEASE = ROOT / '发布' / VERSION
+ARCHIVE = RELEASE / f'FretFlow-{VERSION}-Windows-x64-Portable.zip'
 # Assets for in-app updates (desktop/Updater.cs); upload them with the full ZIP.
-UPDATES = ROOT / '更新包' / VERSION
+UPDATES = RELEASE
 NOTES = HERE / '更新说明.txt'
 # Large, rarely changing files. A change here makes the app ask for the full ZIP.
 CORE = ('FretFlow/runtime/', 'FretFlow/WebView2/', 'FretFlow/bin/', 'FretFlow/models/guitar.onnx')
@@ -124,6 +127,7 @@ def build():
         data = dict(archive=ARCHIVE.name, archiveBytes=target.stat().st_size, sha256=sha(target),
                     folder=FOLDER, unpackedBytes=size, fileCount=len(files), emptyFolders=empty, files=files)
         # Publish only a complete, verified archive. Use the same local drive as the output.
+        ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
         target.replace(ARCHIVE)
     update = updates(files, digest)
     data['update'] = dict(files=len(update['files']), bytes=update['package']['size'], sha256=update['package']['sha256'])

@@ -82,6 +82,14 @@ static class Updater {
 #endif
         return Api;
     }
+    // Plain release download links, used when the API refuses. None in tests
+    // that point at a mock API, so they never reach the real GitHub.
+    static string DirectUrl(){
+#if QA
+        if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FRETFLOW_UPDATE_API")))return null;
+#endif
+        return Page+"/latest/download/";
+    }
     static void CheckUrl(string url){
         Uri u;
         if(!Uri.TryCreate(url,UriKind.Absolute,out u))throw new InvalidDataException("更新地址无效。");
@@ -93,18 +101,41 @@ static class Updater {
     // Returns a state for the page: latest, none, full or available.
     internal static async Task<object> Check(Action<Plan> keep){
         using(var http=Client(30)){
-            var release=Json.Deserialize<Dictionary<string,object>>(await http.GetStringAsync(ApiUrl()));
-            string page=S(release,"html_url");if(!page.StartsWith("https://github.com/"))page=Page;
-            var assets=(release.ContainsKey("assets")?release["assets"] as System.Collections.ArrayList:null)??new System.Collections.ArrayList();
-            Func<string,Dictionary<string,object>> asset=n=>assets.OfType<Dictionary<string,object>>().FirstOrDefault(a=>S(a,"name")==n);
-            var m=asset(ManifestName);var p=asset(PackageName);
-            Version local=LocalVersion();
-            if(m==null||p==null){
-                Version tag;Version.TryParse(S(release,"tag_name").TrimStart('v','V'),out tag);
-                return new{state=tag!=null&&tag>local?"full":"latest",local=local.ToString(),version=tag==null?"":tag.ToString(),page=page};
+            string manifestUrl,packageUrl,page=Page;
+            Dictionary<string,object> release=null;
+            string direct=DirectUrl();
+            try{
+                using(var res=await http.GetAsync(ApiUrl())){
+                    if(res.IsSuccessStatusCode||direct==null){
+                        res.EnsureSuccessStatusCode();
+                        release=Json.Deserialize<Dictionary<string,object>>(await res.Content.ReadAsStringAsync());
+                    }
+                }
+            }catch(HttpRequestException){if(direct==null)throw;}
+            if(release!=null){
+                page=S(release,"html_url");if(!page.StartsWith("https://github.com/"))page=Page;
+                var assets=(release.ContainsKey("assets")?release["assets"] as System.Collections.ArrayList:null)??new System.Collections.ArrayList();
+                Func<string,Dictionary<string,object>> asset=n=>assets.OfType<Dictionary<string,object>>().FirstOrDefault(a=>S(a,"name")==n);
+                var m=asset(ManifestName);var p=asset(PackageName);
+                if(m==null||p==null){
+                    Version tag;Version.TryParse(S(release,"tag_name").TrimStart('v','V'),out tag);
+                    Version have=LocalVersion();
+                    return new{state=tag!=null&&tag>have?"full":"latest",local=have.ToString(),version=tag==null?"":tag.ToString(),page=page};
+                }
+                manifestUrl=S(m,"browser_download_url");packageUrl=S(p,"browser_download_url");
+            }else{
+                // The anonymous API allows 60 requests an hour per IP, which shared
+                // proxies and campus networks use up. The release download links
+                // have no such limit and always point at the latest release.
+                manifestUrl=direct+ManifestName;packageUrl=direct+PackageName;
             }
-            CheckUrl(S(m,"browser_download_url"));CheckUrl(S(p,"browser_download_url"));
-            var text=await http.GetStringAsync(S(m,"browser_download_url"));
+            Version local=LocalVersion();
+            CheckUrl(manifestUrl);CheckUrl(packageUrl);
+            string text;
+            using(var res=await http.GetAsync(manifestUrl)){
+                res.EnsureSuccessStatusCode();
+                text=await res.Content.ReadAsStringAsync();
+            }
             if(text.Length>4000000)throw new InvalidDataException("更新清单过大。");
             var man=Json.Deserialize<Dictionary<string,object>>(text);
             Version remote;
@@ -114,7 +145,7 @@ static class Updater {
                 return new{state="full",local=local.ToString(),version=remote.ToString(),page=page,notes=S(man,"notes")};
             var pkg=man["package"] as Dictionary<string,object>;var files=man["files"] as Dictionary<string,object>;
             if(pkg==null||files==null||files.Count==0||files.Count>5000)throw new InvalidDataException("更新清单无效。");
-            var plan=new Plan{Version=remote.ToString(),Notes=S(man,"notes"),PackageUrl=S(p,"browser_download_url"),PackageSha=S(pkg,"sha256").ToLowerInvariant(),Page=page};
+            var plan=new Plan{Version=remote.ToString(),Notes=S(man,"notes"),PackageUrl=packageUrl,PackageSha=S(pkg,"sha256").ToLowerInvariant(),Page=page};
             long size;long.TryParse(S(pkg,"size"),out size);plan.PackageSize=size;
             if(plan.PackageSha.Length!=64||size<=0||size>1L<<31)throw new InvalidDataException("更新清单无效。");
             await Task.Run(()=>{

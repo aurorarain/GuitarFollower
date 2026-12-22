@@ -25,6 +25,7 @@ export class Player{
     this.playGen=0;this.trackGen=0
     this.master=null;this.track=null;this.ringing=new Map()
     this.wait=false
+    document.addEventListener('visibilitychange',()=>{if(this.playing&&!this.wait)this.next(this.playGen)})
   }
   get ctx(){
     if(!this.ac){
@@ -232,7 +233,7 @@ export class Player{
       if(this.ramp&&this.speed<1)this.setSpeed(Math.min(1,round(this.speed+.05)))
       if(this.source!=='demo'&&this.native.paused)this.native.play().catch(()=>this.stop())
     }
-    const until=Math.min(b-.0001,this.t+.083*this.speed)
+    const until=Math.min(b-.0001,this.t+(document.hidden?1.2:.083)*this.speed)
     if(this.source==='demo'||this.guide>0){
       while(this.upcoming<this.track.length&&this.track[this.upcoming].t<=until){
         const e=this.track[this.upcoming++]
@@ -248,11 +249,19 @@ export class Player{
       }
     }
     this.changed(true)
-    this.raf=requestAnimationFrame(()=>this.step(gen))
+    this.next(gen)
+  }
+  // Animation frames stop while the window is hidden (tray, minimized, another
+  // app in front on Android); a timer with a longer look-ahead keeps the
+  // demonstration and metronome going there.
+  next(gen){
+    cancelAnimationFrame(this.raf);clearTimeout(this.timer)
+    if(document.hidden)this.timer=setTimeout(()=>this.step(gen),250)
+    else this.raf=requestAnimationFrame(()=>this.step(gen))
   }
   stop(){
     this.playGen++;this.playing=false;this.wait=false;this.native.pause();this.mute()
-    cancelAnimationFrame(this.raf)
+    cancelAnimationFrame(this.raf);clearTimeout(this.timer)
     if(this.doc)this.changed()
   }
 }

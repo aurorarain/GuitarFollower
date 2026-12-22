@@ -1207,19 +1207,31 @@ function updateMessage(m){
   updatePanel(info)
 }
 let full=false
-function quit(){save();listener.close();send('quit')}
-function beforeClose(busy){
-  if(!busy){quit();return}
+function quit(remember=false){save();listener.close();send('quit',{remember})}
+function beforeClose(busy,ask){
+  if(!ask&&!busy){quit();return}
   send('stay')
-  dialog('仍在分析','<p>退出会中断本次扒谱，已保存的曲目不受影响。</p>'+foot('quit','退出弦境',btn('stay','继续分析')),false,true)
+  if(!ask){
+    dialog('仍在分析','<p>退出会中断本次扒谱，已保存的曲目不受影响。</p>'+foot('quit','退出弦境',btn('stay','继续分析')),false,true)
+    return
+  }
+  dialog('关闭弦境',
+    '<p>'+(busy?'正在扒谱。放到托盘会继续分析，退出则中断本次扒谱。':'放到托盘后，正在播放的曲子和后台任务会继续，单击右下角托盘图标即可回来。')+'</p>'+
+    '<label class="line">记住我的选择，下次不再询问<input type="checkbox" id="closeRemember"></label>'+
+    hint('以后想改，右键托盘图标 →「点击 × 时」。')+
+    foot('closeToTray','最小化到托盘',btn('stay','取消')+btn('closeQuit','退出弦境','x')))
 }
+const closeRemember=()=>!!$('#closeRemember')?.checked
 function setVolume(v){
   prefs.volume=clamp(v,0,1);player.volume(prefs.volume);tick();prefsSave()
 }
 Object.assign(controls,{
   exhibit,focusModel:b=>instrument.focus(dataKey(b)),turn:()=>instrument.autorotate(),
   separate:b=>b.classList.toggle('active',!!instrument.expand()),wire:b=>b.classList.toggle('active',instrument.wireframe()),
-  hide,dismiss,quit,stay:()=>{showJob()},minimize:()=>send('minimize'),maximize:()=>send('maximize'),close:()=>send('close'),full:()=>send('full'),
+  hide,dismiss,quit:()=>quit(),stay:()=>{if(progress&&priorJob)showJob();else dismiss()},
+  closeQuit:()=>quit(closeRemember()),
+  closeToTray:()=>{const remember=closeRemember();if(progress&&priorJob)showJob();else dismiss();send('tray',{remember})},
+  minimize:()=>send('minimize'),maximize:()=>send('maximize'),close:()=>send('close'),full:()=>send('full'),
   instrument:instrumentPanel,pickInstrument,importAs:b=>{prefs.importAs=dataKey(b);prefsSave();openImport()},
   ai:aiPanel,aiSave:()=>aiSave(),aiRun,aiApply,aiClear:()=>{send('aiClear');aiInfo={configured:false,url:'',model:''};aiPanel()},aiCancel:()=>{aiJob++;send('aiCancel');dismiss()},
   update:()=>{if(!updateBusy&&updateInfo?.state!=='ready'){send('updateCheck');updatePanel({state:'checking'})}else updatePanel()},
@@ -1298,8 +1310,14 @@ chrome.webview.addEventListener('message',e=>{
       full=m.fullscreen
       by('maximize').innerHTML=icon(m.maximized||full?'copy':'square',14)
       by('full').innerHTML=icon(full?'minimize':'maximize',18)
-      by('full').title=full?'退出全屏  Esc':'全屏练习  F';break
-    case 'beforeClose':beforeClose(m.busy);break
+      by('full').title=full?'退出全屏  Esc':'全屏练习  F'
+      document.body.classList.toggle('resizable',!!m.resizable);break
+    case 'beforeClose':beforeClose(m.busy,m.ask);break
+    case 'tray':
+      // The microphone is not left listening behind a hidden window.
+      if(m.hidden){if(waiting)stopListen();if(tuner){tuner=false;listener.close();dismiss()}}
+      break
+    case 'togglePlay':if(doc)toggle();break
     case 'aiStatus':aiInfo={configured:!!m.configured,url:m.url||'',model:m.model||''};break
     case 'aiReply':aiReply(m);break
     case 'version':appVersion=m.local;if(prefs.autoUpdate)send('updateCheck',{quiet:true});break
@@ -1322,6 +1340,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.do)run(b.dataset.do,b,e)
 })
 document.addEventListener('pointerdown',e=>{
+  const edge=e.button===0&&e.target.closest('#edges i')
+  if(edge){send('resize',{edge:+edge.dataset.edge});return}
   if(!e.target.closest('#float')&&!e.target.closest('button')&&e.target!==$('#tab'))hide()
   if(e.button===0&&e.target.closest('.drag')){
     if(e.detail>1)send('maximize');else send('drag')

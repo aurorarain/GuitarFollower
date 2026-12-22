@@ -53,10 +53,23 @@ sealed class Studio : Form {
     bool qa=false;
     string shots="";
     string[] argv;
-    int edge=5;
+#if QA
+    static readonly bool Framed=false;
+#else
+    // Native resizable frame: snap, drag to restore, Win+arrows, edge resizing.
+    static readonly bool Framed=true;
+#endif
+    WindowPrefs win=new WindowPrefs();
+    NotifyIcon tray;
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int cmd);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int cx,int cy,uint flags);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
+    [StructLayout(LayoutKind.Sequential)] struct RECT{public int Left,Top,Right,Bottom;}
     [DllImport("kernel32.dll")] static extern IntPtr CreateJobObject(IntPtr a,string b);
     [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
     [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job,int info,IntPtr data,uint size);
@@ -87,9 +100,9 @@ sealed class Studio : Form {
         MinimumSize=new Size(870,590);
         var area=Screen.PrimaryScreen.WorkingArea;
         StartPosition=FormStartPosition.CenterScreen;
-        ClientSize=new Size(Math.Min(1600,(int)(area.Width*.94)),Math.Min(1010,(int)(area.Height*.92)));
-        WindowState=FormWindowState.Maximized;
+        Size=new Size(Math.Min(1440,(int)(area.Width*.82)),Math.Min(900,(int)(area.Height*.86)));
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        if(Framed)RestorePlacement();
 #if QA
         qa=true; shots=Path.GetFullPath(args[0]);
         Directory.CreateDirectory(shots);
@@ -111,53 +124,187 @@ sealed class Studio : Form {
                     double scale=GetDpiForWindow(Handle)/96.0;
                     MinimumSize=new Size(Math.Min(area.Width,(int)(865*scale)),Math.Min(area.Height,(int)(558*scale)));
                 }catch{}
+                CreateTray();
             }
             await Initialize();
         };
     }
     protected override CreateParams CreateParams {
-        get {var cp=base.CreateParams; cp.Style|=0x00020000|0x00010000|0x00080000;return cp;}
+        get {
+            var cp=base.CreateParams; cp.Style|=0x00020000|0x00010000|0x00080000;
+            if(Framed)cp.Style|=0x00C00000|0x00040000; // WS_CAPTION | WS_THICKFRAME, drawn as client area below
+            return cp;
+        }
+    }
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out RECT r);
+    protected override void SetBoundsCore(int x,int y,int w,int h,BoundsSpecified sp){
+        // On restore from minimized or maximized, WinForms re-applies a size it
+        // computed as if the window had a caption, growing it each time. Windows has
+        // already restored the right rectangle, so that one call is skipped.
+        if(Framed&&IsHandleCreated){
+            for(int i=1;i<=3;i++){
+                var f=new StackFrame(i,false).GetMethod();
+                if(f!=null&&f.Name=="RestoreWindowBoundsIfNecessary")return;
+            }
+        }
+        base.SetBoundsCore(x,y,w,h,sp);
+    }
+    protected override void SetClientSizeCore(int x,int y){
+        // WinForms sizes the window from its style as if it had a caption
+        // (WS_CAPTION is set for snapping), but the page draws the title bar inside
+        // the client area: only the left, right and bottom borders are non-client.
+        // Without this the window grows by a caption height every time WinForms
+        // reapplies the client size (after restoring, after showing from the tray).
+        base.SetClientSizeCore(x,y);
+        if(Framed&&!fullscreen&&IsHandleCreated&&WindowState==FormWindowState.Normal){
+            RECT r;
+            if(GetClientRect(Handle,out r)&&(r.Right!=x||r.Bottom!=y))Size=new Size(Width-(r.Right-x),Height-(r.Bottom-y));
+        }
+    }
+    protected override void OnHandleCreated(EventArgs e){
+        base.OnHandleCreated(e);
+        if(!Framed)return;
+        // Dark DWM border and rounded corners on Windows 11; ignored elsewhere.
+        try{int on=1;DwmSetWindowAttribute(Handle,20,ref on,4);int round=2;DwmSetWindowAttribute(Handle,33,ref round,4);}catch{}
     }
     protected override void WndProc(ref Message m) {
-        if(m.Msg==0x84 && WindowState==FormWindowState.Normal && !fullscreen && !qa) {
-            var at=PointToClient(Cursor.Position);
-            int x=at.X<edge?-1:at.X>=Width-edge?1:0;
-            int y=at.Y<edge?-1:at.Y>=Height-edge?1:0;
-            if(x!=0||y!=0){
-                m.Result=(IntPtr)(y<0?(x<0?13:x>0?14:12):y>0?(x<0?16:x>0?17:15):x<0?10:11);return;
+        if(Framed&&m.Msg==0x83&&m.WParam!=IntPtr.Zero){
+            // WM_NCCALCSIZE: keep the invisible left/right/bottom resize borders and
+            // the DWM shadow, give the caption to the page (it draws its own title bar).
+            if(fullscreen){m.Result=IntPtr.Zero;return;}
+            var before=(RECT)Marshal.PtrToStructure(m.LParam,typeof(RECT));
+            base.WndProc(ref m);
+            var after=(RECT)Marshal.PtrToStructure(m.LParam,typeof(RECT));
+            // Maximized windows overhang the monitor by the frame width on every side.
+            after.Top=before.Top+(IsZoomed(Handle)?after.Left-before.Left:0);
+            Marshal.StructureToPtr(after,m.LParam,false);
+            m.Result=IntPtr.Zero;return;
+        }
+        if(m.Msg==Launch.ShowMessage&&Launch.ShowMessage!=0){Reveal();return;}
+        if(Framed&&m.Msg==0x84&&!fullscreen&&WindowState==FormWindowState.Normal){
+            // Use the whole invisible border outside the client area for resizing,
+            // with generous corners.
+            base.WndProc(ref m);
+            int code=m.Result.ToInt32();
+            if(code==1||code==0||(code>=10&&code<=17)){
+                long l=m.LParam.ToInt64();
+                var p=new Point((short)(l&0xFFFF),(short)((l>>16)&0xFFFF));
+                var c=RectangleToScreen(ClientRectangle);
+                if(Bounds.Contains(p)&&!c.Contains(p)){
+                    int corner=Math.Max(16,(c.Left-Bounds.Left)*2);
+                    bool left=p.X<c.Left,right=p.X>=c.Right,bottom=p.Y>=c.Bottom;
+                    if(bottom)code=p.X<c.Left+corner?16:p.X>=c.Right-corner?17:15;
+                    else if(left)code=p.Y>=c.Bottom-corner?16:10;
+                    else if(right)code=p.Y>=c.Bottom-corner?17:11;
+                    m.Result=(IntPtr)code;
+                }
             }
+            return;
         }
         base.WndProc(ref m);
     }
     protected override void OnResize(EventArgs e){
         base.OnResize(e);
-        Padding=WindowState==FormWindowState.Normal&&!fullscreen&&!qa?new Padding(edge):Padding.Empty;
-        if(started)Post(new{type="window",maximized=WindowState==FormWindowState.Maximized,fullscreen=fullscreen});
+        if(started)Post(new{type="window",maximized=WindowState==FormWindowState.Maximized,fullscreen=fullscreen,resizable=Framed&&WindowState==FormWindowState.Normal&&!fullscreen});
     }
     protected override void OnFormClosing(FormClosingEventArgs e){
         if(!closing && started && !qa && e.CloseReason==CloseReason.UserClosing){
-            e.Cancel=true;
-            Post(new{type="beforeClose",busy=task!=null});
-            var fallback=new Timer{Interval=3000};
-            fallback.Tick+=delegate {fallback.Stop();fallback.Dispose();if(!closing&&!IsDisposed) {
-                if(MessageBox.Show(this,"仍要退出弦境吗？","弦境",MessageBoxButtons.YesNo)==DialogResult.Yes){closing=true;Close();}
-            }};
-            closeTimer=fallback; fallback.Start();return;
+            e.Cancel=true;RequestClose(false);return;
         }
-        closing=true; StopWorker(); base.OnFormClosing(e);
+        closing=true;
+        if(closeTimer!=null)closeTimer.Stop();
+        if(Framed)SavePlacement();
+        if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
+        StopWorker(); base.OnFormClosing(e);
     }
     Timer closeTimer;
+    // The × button, Alt+F4, the taskbar and the tray menu all come here.
+    void RequestClose(bool quit){
+        string action=quit?"quit":win.Close;
+        if(action=="tray"){HideToTray();return;}
+        Reveal();
+        if(closeTimer!=null){closeTimer.Stop();closeTimer.Dispose();}
+        Post(new{type="beforeClose",busy=task!=null,ask=action=="ask"});
+        // The page answers with stay/quit/tray; ask natively if it does not.
+        var fallback=new Timer{Interval=3000};
+        fallback.Tick+=delegate {fallback.Stop();if(!closing&&!IsDisposed) {
+            if(MessageBox.Show(this,"仍要退出弦境吗？","弦境",MessageBoxButtons.YesNo)==DialogResult.Yes){closing=true;Close();}
+        }};
+        closeTimer=fallback; fallback.Start();
+    }
+    void CreateTray(){
+        var menu=new ContextMenuStrip();
+        var open=new ToolStripMenuItem("打开弦境",null,delegate{Reveal();}){Font=new Font(menu.Font,FontStyle.Bold)};
+        var play=new ToolStripMenuItem("播放 / 暂停",null,delegate{Post(new{type="togglePlay"});});
+        var onClose=new ToolStripMenuItem("点击 × 时");
+        var choices=new[]{new[]{"ask","每次询问"},new[]{"tray","最小化到托盘"},new[]{"quit","直接退出"}};
+        foreach(var c in choices){
+            string key=c[0];
+            onClose.DropDownItems.Add(new ToolStripMenuItem(c[1],null,delegate{win.Close=key;SavePrefs();}){Tag=key});
+        }
+        var exit=new ToolStripMenuItem("退出弦境",null,delegate{RequestClose(true);});
+        menu.Items.AddRange(new ToolStripItem[]{open,play,new ToolStripSeparator(),onClose,new ToolStripSeparator(),exit});
+        menu.Opening+=delegate{foreach(ToolStripMenuItem i in onClose.DropDownItems)i.Checked=(string)i.Tag==win.Close;};
+        tray=new NotifyIcon{Icon=Icon,Text="弦境 FretFlow",ContextMenuStrip=menu,Visible=true};
+        tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Reveal();};
+    }
+    void HideToTray(){
+        if(tray==null)return;
+        if(Framed)SavePlacement();
+        Hide();
+        Post(new{type="tray",hidden=true});
+        if(!win.Tip){
+            win.Tip=true;SavePrefs();
+            tray.ShowBalloonTip(5000,"弦境仍在后台运行","播放和扒谱会继续。单击托盘图标回到窗口，右键可以退出，或修改点击 × 时的做法。",ToolTipIcon.Info);
+        }
+    }
+    void Reveal(){
+        if(IsDisposed)return;
+        bool wasHidden=!Visible;
+        if(wasHidden)Show();
+        if(WindowState==FormWindowState.Minimized)ShowWindow(Handle,9); // SW_RESTORE keeps the maximized state
+        Activate();SetForegroundWindow(Handle);
+        if(wasHidden)Post(new{type="tray",hidden=false});
+    }
+    // ---- window placement and close preference, %LOCALAPPDATA%\FretFlow\window.json ----
+    string PrefsFile{get{return Path.Combine(home,"window.json");}}
+    void LoadPrefs(){
+        try{if(File.Exists(PrefsFile))win=json.Deserialize<WindowPrefs>(File.ReadAllText(PrefsFile,Utf8))??new WindowPrefs();}catch(Exception e){Log("window prefs: "+e.Message);}
+        if(win.Close!="tray"&&win.Close!="quit")win.Close="ask";
+    }
+    void SavePrefs(){
+        try{Directory.CreateDirectory(home);WriteAtomic(PrefsFile,json.Serialize(win));}catch(Exception e){Log("window prefs: "+e.Message);}
+    }
+    void RestorePlacement(){
+        LoadPrefs();
+        var saved=new Rectangle(win.X,win.Y,win.W,win.H);
+        // Only reuse a position that is still mostly on a connected screen.
+        if(win.W>=400&&win.H>=300&&Screen.AllScreens.Any(s=>{var i=Rectangle.Intersect(s.WorkingArea,saved);return i.Width>=240&&i.Height>=160;})){
+            StartPosition=FormStartPosition.Manual;Bounds=saved;
+        }
+        if(win.Max)WindowState=FormWindowState.Maximized;
+    }
+    void SavePlacement(){
+        if(fullscreen||!IsHandleCreated)return;
+        var r=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
+        if(r.Width<200||r.Height<150)return;
+        win.X=r.X;win.Y=r.Y;win.W=r.Width;win.H=r.Height;win.Max=WindowState==FormWindowState.Maximized;
+        SavePrefs();
+    }
+    static IntPtr CursorParam(){var p=Cursor.Position;return (IntPtr)((p.Y<<16)|(p.X&0xFFFF));}
     void ToggleFull(){
         if(!fullscreen){
             normalState=WindowState; normalBounds=normalState==FormWindowState.Normal?Bounds:RestoreBounds;
             Rectangle bounds=Screen.FromControl(this).Bounds;
-            fullscreen=true; WindowState=FormWindowState.Normal; Padding=Padding.Empty;
-            MaximizedBounds=bounds;Bounds=bounds;TopMost=true;
+            fullscreen=true; WindowState=FormWindowState.Normal;
+            // No TopMost: clicking another window must still bring that window in front.
+            Bounds=bounds;
         } else {
-            fullscreen=false;TopMost=false;
-            MaximizedBounds=Screen.FromControl(this).WorkingArea;
+            fullscreen=false;
             Bounds=normalBounds; WindowState=normalState;
         }
+        // Recalculate the frame for the new mode.
+        SetWindowPos(Handle,IntPtr.Zero,0,0,0,0,0x0020|0x0002|0x0001|0x0004|0x0010);
         OnResize(EventArgs.Empty);
     }
     void Post(object msg) {
@@ -192,7 +339,6 @@ sealed class Studio : Form {
     }
     async Task Initialize() {
         try {
-            if(!qa)MaximizedBounds=Screen.FromControl(this).WorkingArea;
             var flags="--disable-background-networking --disable-component-update --disable-sync --disable-translate --no-first-run";
 #if QA
             flags+=" --proxy-server=127.0.0.1:9 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
@@ -542,10 +688,23 @@ sealed class Studio : Form {
                     break;
                 case "minimize":WindowState=FormWindowState.Minimized;break;
                 case "maximize":if(fullscreen)ToggleFull();else WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;break;
-                case "drag":if(!fullscreen){ReleaseCapture();SendMessage(Handle,0xA1,(IntPtr)2,IntPtr.Zero);}break;
+                case "drag":if(!fullscreen){ReleaseCapture();SendMessage(Handle,0xA1,(IntPtr)2,CursorParam());}break;
+                case "resize":{
+                    // The page's top edge strip: HTTOP, HTTOPLEFT, HTTOPRIGHT.
+                    int hit=(int)D(d,"edge");
+                    if(Framed&&!fullscreen&&WindowState==FormWindowState.Normal&&(hit==12||hit==13||hit==14)){ReleaseCapture();SendMessage(Handle,0xA1,(IntPtr)hit,CursorParam());}
+                    break;
+                }
                 case "full":ToggleFull();break;
-                case "close":Close();break;
-                case "quit":if(closeTimer!=null)closeTimer.Stop();closing=true;Close();break;
+                case "close":RequestClose(false);break;
+                case "quit":
+                    if(closeTimer!=null)closeTimer.Stop();
+                    if(S(d,"remember")=="True"){win.Close="quit";SavePrefs();}
+                    closing=true;Close();break;
+                case "tray":
+                    if(closeTimer!=null)closeTimer.Stop();
+                    if(S(d,"remember")=="True"){win.Close="tray";SavePrefs();}
+                    HideToTray();break;
                 case "stay":if(closeTimer!=null)closeTimer.Stop();break;
                 case "pick":
 #if QA
@@ -606,4 +765,14 @@ sealed class Studio : Form {
             }
         } catch(Exception ex){Log(ex.ToString());Error("操作失败 · "+ex.Message);}
     }
+}
+
+public sealed class WindowPrefs {
+    public int X{get;set;} public int Y{get;set;} public int W{get;set;} public int H{get;set;}
+    public bool Max{get;set;}
+    // What the × button does: ask, tray or quit.
+    public string Close{get;set;}
+    // The "still running in the tray" balloon was shown once.
+    public bool Tip{get;set;}
+    public WindowPrefs(){Close="ask";}
 }
