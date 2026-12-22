@@ -4,7 +4,7 @@
 
 - 曲库存在 IndexedDB；导入弦境工程 `.fretflow`（含原声、分轨、伴奏）或 `score.json`；录音通过页面内对 `https://audio.fretflow.local/` 的 fetch 代理从 IndexedDB 读取。
 - 导出交给原生层 `FretFlowAndroid` 保存到「下载/弦境」；PDF 走系统打印。
-- 不含离线自动识别（音频扒谱）、AI 校对和软件内更新；选择音频或视频时弹出说明。
+- 不含离线自动识别（音频扒谱）、AI 校对和软件内更新；选择音频或视频时弹出说明。「检查更新」通过原生层 `openUrl` 用系统浏览器打开 GitHub 发布页，应用本身不联网。
 - 原生层只从 APK 内读取页面，拦截并拒绝所有外部请求。
 - 支持分屏和小窗缩放：`resizeableActivity`，原生层把真实窗口尺寸传给页面重新计算 viewport。
 - 播放时退到后台（或锁屏），`PlaybackService` 前台服务让播放继续，通知栏可暂停。

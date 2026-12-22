@@ -4,7 +4,7 @@
 
 ![弦境封面](Film/弦境%20·%20封面.jpg)
 
-Windows x64 · 默认完全离线 · 轻薄本核显即可 · 可选用自己的 AI 密钥校对 · 软件内增量更新
+Windows x64 · 安卓精简版 · 默认完全离线 · 轻薄本核显即可 · 可选用自己的 AI 密钥校对 · 软件内增量更新
 
 ## 功能
 
@@ -20,6 +20,7 @@ Windows x64 · 默认完全离线 · 轻薄本核显即可 · 可选用自己的
 | 自由改谱 | 改弦品、指法、节拍，同音换弦，「待核对」逐处对照原声 |
 | 软件内更新 | 帮助 → 检查更新：从 GitHub Releases 只下载有变化的文件，逐个核对 SHA-256，重启后替换并备份旧文件；运行库或模型变化时提示下载完整版 |
 | 导出 | PDF 谱、MIDI、MusicXML（钢琴双谱表、小提琴五线谱带指法、弦乐 TAB）、完整弦境工程 |
+| 窗口与后台 | 自由缩放和贴边，点 × 可选最小化到托盘；托盘显示曲名与扒谱进度，键盘媒体键和任务栏缩略图按钮控制播放与切乐句；可一键添加桌面和开始菜单快捷方式 |
 
 扒谱使用本地模型，复杂混音仍可能漏音或多音，需要人工校对。听弹已用乐器采样信号测试，尚未用实体乐器逐一实测。AI 校对只用本机模拟接口测试过。
 
@@ -35,6 +36,18 @@ SHA-256：`ed7d4fbd063ba90a353b11c203506f6e0f53bc1794c40b21a3eafa7b84ab5304`
 
 右键「全部解压」，进入文件夹双击 `启动弦境.exe`。详细用法见 [使用说明](弦境便携版/使用说明.txt)。
 
+### 安卓精简版
+
+**[FretFlow-2.1.0-Android-Lite.zip](https://github.com/aurorarain/GuitarFollower/releases/download/v2.1.0/FretFlow-2.1.0-Android-Lite.zip)**（约 4.6 MB，同在 [v2.1.0 发布页](https://github.com/aurorarain/GuitarFollower/releases/tag/v2.1.0)）
+
+SHA-256：`65875971bda6cea6c80159daf37fff1bd87b3628bb71f0733dbe9848b44f6eed`
+
+压缩包里是 APK 和安装说明，安卓 7.0 及以上。和电脑版用同一套界面，内置曲、四种乐器的指板与键位、慢练循环、听弹跟练、改谱和导出都能用，支持分屏、小窗和后台播放。
+
+- **不支持离线自动识别**：手机上不能把音频或视频扒成谱。请在电脑版扒好后「导出 → 弦境工程」，把 `.fretflow` 文件传到手机，在安卓版点「导入谱子」。也能导入 `score.json`。需要的人多的话，以后会接入 AI 在线识别。
+- 不含 AI 校对。应用本身完全不联网；「?」→「检查更新」会在手机浏览器里打开发布页，下载新版本覆盖安装，曲库保留。
+- 目前只在电脑浏览器里验证过页面和导入导出，还没有在真机上实测。源码和构建方法见 [Android/](Android/README.md)。
+
 ## 跟练资料
 
 2.1 的三条竖屏跟练片（钢琴《City of Stars》、尤克里里《Can't Help Falling in Love》、小提琴《My Heart Will Go On》）录的是软件内置练习曲，制作脚本在 [Project/reels](Project/reels/制作说明.md)，成片没有放进仓库。
@@ -44,7 +57,7 @@ SHA-256：`ed7d4fbd063ba90a353b11c203506f6e0f53bc1794c40b21a3eafa7b84ab5304`
 
 ```text
 Project/                 构建、打包、测试和制片脚本
-├── desktop/             C# WinForms + WebView2 桌面外壳（Launch.cs、Studio.cs）
+├── desktop/             C# WinForms + WebView2 桌面外壳（Launch.cs、Studio.cs、Updater.cs、Shell.cs）
 ├── model/               「暮汐」木吉他的参数化源码与 Sculta 工程
 ├── film/                展示片的渲染、剪辑、配乐与验片脚本
 ├── clouds/              《流行的云》实测片的全部生成脚本
@@ -60,6 +73,7 @@ Project/                 构建、打包、测试和制片脚本
 ├── FretFlow/licenses/   第三方许可证
 ├── 练习素材/             练习曲 MP3 与可打印六线谱
 └── 使用说明.txt
+Android/                 安卓精简版：WebView 外壳、页面适配脚本、构建与发布脚本
 Film/                    封面、发布文案、《流行的云》跟练资料
 ```
 

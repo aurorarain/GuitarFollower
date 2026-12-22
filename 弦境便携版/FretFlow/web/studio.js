@@ -219,6 +219,7 @@ function render(){
   timeline.set(doc,track)
   tick()
 }
+let shellState={}
 function tick(frame=false){
   if(!doc||!track.length)return
   const t=player.t,idx=index(),ch=currentChord(),seg=currentSegment()
@@ -272,6 +273,8 @@ function tick(frame=false){
     const running=player.playing||waiting
     $('#play').innerHTML=icon(running?'pause':'play',25);$('#play').classList.toggle('is-playing',running)
     $('#play').setAttribute('aria-label',running?'暂停':'播放')
+    // The shell shows the song and play state in the tray and on the taskbar.
+    if(running!==shellState.playing||doc.title!==shellState.title){shellState={playing:running,title:doc.title};send('status',shellState)}
     $('#speed').innerHTML=icon('gauge',18)+player.speed.toFixed(2).replace(/0$/, '')+'×'+icon('chevron-up',14)
     for(const [k,active] of Object.entries({metronome:player.click,loop:!!player.loop,loopMenu:!!player.loop,listen:waiting})){
       by(k).classList.toggle('active',active);by(k).setAttribute('aria-pressed',active)
@@ -948,11 +951,13 @@ function noteHelp(){
     hint('指法与和弦由音高推算，同一个音可在多处演奏。技巧标记供练习参考，可在改谱中设置。'),true)
 }
 function help(){
+  const lite=document.documentElement.classList.contains('android')
   dialog('弦境使用指南',
     '<div class="guideIntro">'+row('importOptions','先挑一段来练','file-music','拖入本地音视频，或在导入菜单中指定起止时间。')+
     row('noteHelp','看懂六线谱与模拟指板','hand','点击琴弦试听，点和弦看指法图，开启改谱可加音和改品位。')+
     row('instructions','拆段、循环与听弹','repeat','波形上拖选难句。听弹模式会等你弹对再前进。')+
-    row('update','检查更新','download','当前版本 '+appVersion+' · 只下载有变化的文件，不用重新下载整个软件。')+'</div>'+cut+
+    row('update','检查更新','download','当前版本 '+appVersion+(lite?' · 打开 GitHub 发布页查看并下载新版本。':' · 只下载有变化的文件，不用重新下载整个软件。'))+
+    (lite?'':row('shortcut','添加到桌面和开始菜单','square-plus','以后不用再进文件夹找「启动弦境.exe」。不安装任何东西。'))+'</div>'+cut+
     '<div class="helpGrid">'+Object.entries({'Space':'播放 / 暂停 · 听弹时跳过','← →':'逐音试听','↑ ↓':'切换乐句','D':'难句与收藏','S':'从播放线拆段','L':'循环当前乐句','[ ]':'记下 A / B 点','− +':'缩放琴谱','E':'改谱','Ctrl Z / Y':'撤销 / 重做','Ctrl O':'导入音视频','K':'节拍器','W':'听弹跟练','T':'调音器','F':'全屏','M':'静音','Esc':'关闭面板 / 退出全屏'}).map(([key,t])=>line(t,'<kbd>'+key+'</kbd>')).join('')+'</div>'+
     hint('弦境 FretFlow '+appVersion+' · 吉他、钢琴、小提琴、尤克里里 · 扒谱与跟练默认全程在本机完成，只有你主动使用 AI 校对或检查更新时才联网。'),true)
 }
@@ -1187,8 +1192,12 @@ function updatePanel(info=updateInfo){
     body='<div id="progress"><b style="width:'+info.percent+'%"></b></div><div class="line"><span>正在下载并校验</span><b class="gold">'+info.percent+'%</b></div>'
     buttons=btn('dismiss','后台继续')
   }else if(s==='ready'){
-    body='<p style="margin-top:14px">新版本 '+esc(info.version)+' 已下载并校验完成。</p>'+hint('重启弦境后自动替换，大约几秒钟。')
-    buttons=btn('dismiss','下次启动时更新')+btn('updateRestart','立即重启更新','rotate-ccw','primary')
+    body='<p style="margin-top:14px">新版本 '+esc(info.version)+' 已下载并校验完成。</p>'+hint('现在重启大约几秒钟。也可以继续用，退出弦境时会自动换上新版本，放在托盘里也不会错过。')
+    buttons=btn('dismiss','退出时再更新')+btn('updateRestart','立即重启更新','rotate-ccw','primary')
+  }else if(s==='manual'){
+    body='<p style="margin-top:14px">'+esc(info.message||'')+'</p>'+hint('会在手机浏览器里打开 GitHub 发布页，弦境本身仍然不联网。新版本直接覆盖安装，曲库会保留。')
+    buttons=btn('dismiss','关闭')+btn('openRelease','打开发布页','download','primary','data-n="'+esc(info.page||'')+'"')
+    return dialog('检查更新',head+body+'<div class="btns">'+buttons+'</div>')
   }else if(s==='full'){
     body='<p>新版本 '+esc(info.version||'')+' 更换了运行库或识谱模型，需要到发布页下载完整版。</p>'+hint('解压新版本后直接使用即可，曲库保存在系统用户目录，不会丢失。')
     buttons=btn('dismiss','关闭')+btn('openRelease','打开发布页','download','primary','data-n="'+esc(info.page||'')+'"')
@@ -1237,6 +1246,7 @@ Object.assign(controls,{
   update:()=>{if(!updateBusy&&updateInfo?.state!=='ready'){send('updateCheck');updatePanel({state:'checking'})}else updatePanel()},
   updateCheck:()=>{send('updateCheck');updatePanel({state:'checking'})},updateDownload:()=>{send('updateDownload');updatePanel({state:'progress',percent:0})},
   updateRestart:()=>{save();send('updateRestart')},openRelease:b=>send('openRelease',{url:dataKey(b)}),
+  shortcut:()=>{dismiss();send('shortcut')},
   library:openLibrary,archives:()=>send('library',{view:archiveView?'songs':'archive'}),restore:b=>send('restore',{id:dataKey(b)}),study:b=>study(studyKey(dataKey(b)),true),open:b=>{save();send('open',{id:dataKey(b)})},confirmArchive:archiveDialog,
   archive:b=>{if(id===dataKey(b))study(3);send('archive',{id:dataKey(b)});openLibrary()},
   pick:()=>{pause();dismiss();hide();pendingImport={start:0,end:0};send('pick')},
@@ -1318,6 +1328,9 @@ chrome.webview.addEventListener('message',e=>{
       if(m.hidden){if(waiting)stopListen();if(tuner){tuner=false;listener.close();dismiss()}}
       break
     case 'togglePlay':if(doc)toggle();break
+    case 'phrase':if(doc?.segments?.length)seekPart(clamp(currentSegment()+(m.dir<0?-1:1),0,doc.segments.length-1));break
+    case 'toast':toast(m.message,5000);break
+    case 'restartUpdate':if(updateInfo?.state==='ready')controls.updateRestart();else updatePanel();break
     case 'aiStatus':aiInfo={configured:!!m.configured,url:m.url||'',model:m.model||''};break
     case 'aiReply':aiReply(m);break
     case 'version':appVersion=m.local;if(prefs.autoUpdate)send('updateCheck',{quiet:true});break

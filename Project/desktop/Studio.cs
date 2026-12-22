@@ -24,6 +24,8 @@ using System.Reflection;
 [assembly:AssemblyVersion("2.1.0.0")]
 
 static class FretFlow {
+    // Set when Windows ends the session, so nothing is started on the way out.
+    internal static bool SessionEnding;
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr mode);
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static void Run(string[] args) {
@@ -61,6 +63,19 @@ sealed class Studio : Form {
 #endif
     WindowPrefs win=new WindowPrefs();
     NotifyIcon tray;
+    ThumbBar thumb;
+    // What the tray tooltip, the thumbnail buttons and the media keys reflect.
+    string songTitle="",updateReady,balloonAction;
+    bool playing,keysHeld,keyPaused;
+    int analyzing=-1;
+    Timer keyTimer;
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
+    static readonly int TaskbarButtonCreated=RegisterWindowMessage("TaskbarButtonCreated");
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
+    // Play/pause, previous track, next track.
+    static readonly uint[] MediaKeyCodes={0xB3,0xB1,0xB0};
+    const int MediaKeyId=0x4646;
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
@@ -129,6 +144,10 @@ sealed class Studio : Form {
             await Initialize();
         };
     }
+#if QA
+    // Test windows run off screen and must never take the keyboard from the person at the computer.
+    protected override bool ShowWithoutActivation{get{return true;}}
+#endif
     protected override CreateParams CreateParams {
         get {
             var cp=base.CreateParams; cp.Style|=0x00020000|0x00010000|0x00080000;
@@ -180,7 +199,38 @@ sealed class Studio : Form {
             Marshal.StructureToPtr(after,m.LParam,false);
             m.Result=IntPtr.Zero;return;
         }
-        if(m.Msg==Launch.ShowMessage&&Launch.ShowMessage!=0){Reveal();return;}
+        if(m.Msg==Launch.ShowMessage&&Launch.ShowMessage!=0){
+            Reveal();
+            // A file opened with 启动弦境.exe while this window was running.
+            if(started&&!qa){var handed=Inbox.Take(home);if(handed!=null)Pick(handed);}
+            return;
+        }
+        if(m.Msg==TaskbarButtonCreated&&TaskbarButtonCreated!=0&&!qa){
+            try{
+                if(thumb==null)thumb=new ThumbBar((int)Math.Round(16*GetDpiForWindow(Handle)/96.0));
+                thumb.Attach(Handle);
+            }catch(Exception e){Log("thumbbar: "+e.Message);thumb=null;}
+        }
+        if(m.Msg==0x0111&&thumb!=null&&(((long)m.WParam>>16)&0xFFFF)==ThumbBar.Clicked){
+            // WM_COMMAND from a thumbnail button.
+            int button=(int)((long)m.WParam&0xFFFF);
+            if(button==ThumbBar.Play)Post(new{type="togglePlay"});
+            else Post(new{type="phrase",dir=button==ThumbBar.Prev?-1:1});
+            return;
+        }
+        if(m.Msg==0x0312&&keysHeld){
+            // WM_HOTKEY: a media key while a song plays (see MediaKeys).
+            int key=m.WParam.ToInt32()-MediaKeyId;
+            if(key==0){if(playing)keyPaused=true;Post(new{type="togglePlay"});}
+            else if(key==1||key==2)Post(new{type="phrase",dir=key==1?-1:1});
+            return;
+        }
+        if(m.Msg==0x0319){
+            // WM_APPCOMMAND: media keys while this window has the keyboard.
+            int cmd=(int)(((long)m.LParam>>16)&0x0FFF);
+            if(cmd==14||(cmd==46&&!playing)||((cmd==47||cmd==13)&&playing)){Post(new{type="togglePlay"});m.Result=(IntPtr)1;return;}
+            if(cmd==11||cmd==12){Post(new{type="phrase",dir=cmd==12?-1:1});m.Result=(IntPtr)1;return;}
+        }
         if(Framed&&m.Msg==0x84&&!fullscreen&&WindowState==FormWindowState.Normal){
             // Use the whole invisible border outside the client area for resizing,
             // with generous corners.
@@ -208,6 +258,7 @@ sealed class Studio : Form {
         if(started)Post(new{type="window",maximized=WindowState==FormWindowState.Maximized,fullscreen=fullscreen,resizable=Framed&&WindowState==FormWindowState.Normal&&!fullscreen});
     }
     protected override void OnFormClosing(FormClosingEventArgs e){
+        if(e.CloseReason==CloseReason.WindowsShutDown)FretFlow.SessionEnding=true;
         if(!closing && started && !qa && e.CloseReason==CloseReason.UserClosing){
             e.Cancel=true;RequestClose(false);return;
         }
@@ -215,6 +266,9 @@ sealed class Studio : Form {
         if(closeTimer!=null)closeTimer.Stop();
         if(Framed)SavePlacement();
         if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
+        if(keyTimer!=null)keyTimer.Stop();
+        MediaKeys(false);
+        if(thumb!=null){thumb.Dispose();thumb=null;}
         StopWorker(); base.OnFormClosing(e);
     }
     Timer closeTimer;
@@ -243,10 +297,74 @@ sealed class Studio : Form {
             onClose.DropDownItems.Add(new ToolStripMenuItem(c[1],null,delegate{win.Close=key;SavePrefs();}){Tag=key});
         }
         var exit=new ToolStripMenuItem("退出弦境",null,delegate{RequestClose(true);});
-        menu.Items.AddRange(new ToolStripItem[]{open,play,new ToolStripSeparator(),onClose,new ToolStripSeparator(),exit});
-        menu.Opening+=delegate{foreach(ToolStripMenuItem i in onClose.DropDownItems)i.Checked=(string)i.Tag==win.Close;};
+        var update=new ToolStripMenuItem("",null,delegate{Reveal();Post(new{type="restartUpdate"});});
+        menu.Items.AddRange(new ToolStripItem[]{open,play,update,new ToolStripSeparator(),onClose,new ToolStripSeparator(),exit});
+        menu.Opening+=delegate{
+            foreach(ToolStripMenuItem i in onClose.DropDownItems)i.Checked=(string)i.Tag==win.Close;
+            update.Visible=updateReady!=null;update.Text="重启并更新到 "+updateReady;
+            play.Text=playing?"暂停":"播放";play.Enabled=songTitle.Length>0;
+        };
         tray=new NotifyIcon{Icon=Icon,Text="弦境 FretFlow",ContextMenuStrip=menu,Visible=true};
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Reveal();};
+        tray.BalloonTipClicked+=delegate{
+            var act=balloonAction;balloonAction=null;
+            Reveal();
+            if(act=="restart")Post(new{type="restartUpdate"});
+        };
+        tray.BalloonTipClosed+=delegate{balloonAction=null;};
+    }
+    bool Background{get{return !Visible||WindowState==FormWindowState.Minimized;}}
+    void Balloon(string title,string text,string action){
+        if(tray==null)return;
+        balloonAction=action;
+        tray.ShowBalloonTip(8000,title,text,ToolTipIcon.Info);
+    }
+    // Hovering the tray icon shows the song and what it is doing.
+    void TrayTip(){
+        if(tray==null)return;
+        string head="弦境 FretFlow",state=analyzing>=0?"扒谱 "+analyzing+"%":playing?"播放中":songTitle.Length>0?"已暂停":"";
+        int room=63-head.Length-(state.Length>0?state.Length+1:0)-1;
+        string title=songTitle.Length>room?songTitle.Substring(0,Math.Max(0,room-1))+"…":songTitle;
+        string text=head+(title.Length>0?"\n"+title:"")+(state.Length>0?"\n"+state:"");
+        try{tray.Text=text.Length>63?text.Substring(0,63):text;}catch{}
+    }
+    // The page reports the open song and whether it plays.
+    void SetStatus(string title,bool on){
+        songTitle=(title??"").Trim();
+        if(on!=playing){
+            playing=on;
+            if(thumb!=null)try{thumb.SetPlaying(Handle,on);}catch{}
+            if(keyTimer!=null)keyTimer.Stop();
+            if(on){keyPaused=false;MediaKeys(true);}
+            else if(keyPaused){
+                // Paused with the media key: the next press resumes. After half an
+                // hour the keys go back to other players.
+                if(keyTimer==null){keyTimer=new Timer{Interval=1800000};keyTimer.Tick+=delegate{keyTimer.Stop();keyPaused=false;if(!playing)MediaKeys(false);};}
+                keyTimer.Start();
+            }
+            else MediaKeys(false);
+        }
+        TrayTip();
+    }
+    // The keyboard's media keys belong to FretFlow only while it plays (or was
+    // paused with them), so they keep working for other players the rest of the time.
+    void MediaKeys(bool on){
+        if(qa||on==keysHeld||!IsHandleCreated)return;
+        keysHeld=on;
+        for(int i=0;i<MediaKeyCodes.Length;i++){
+            if(on)RegisterHotKey(Handle,MediaKeyId+i,0x4000,MediaKeyCodes[i]); // MOD_NOREPEAT
+            else UnregisterHotKey(Handle,MediaKeyId+i);
+        }
+    }
+    void MakeShortcuts(){
+        var made=new List<string>();string problem=null;
+        foreach(var place in Shortcuts.Places()){
+            try{Shortcuts.Create(place,Application.ExecutablePath);made.Add(place);}
+            catch(Exception e){problem=e.Message;Log("shortcut: "+e.Message);}
+        }
+        if(made.Count==2)Post(new{type="toast",message="已添加到桌面和开始菜单。以后移动了弦境文件夹，再点一次即可更新。"});
+        else if(made.Count==1)Post(new{type="toast",message="只添加到了"+(made[0]==Shortcuts.Places()[0]?"桌面":"开始菜单")+"。"});
+        else Error("没能创建快捷方式："+problem);
     }
     void HideToTray(){
         if(tray==null)return;
@@ -255,7 +373,7 @@ sealed class Studio : Form {
         Post(new{type="tray",hidden=true});
         if(!win.Tip){
             win.Tip=true;SavePrefs();
-            tray.ShowBalloonTip(5000,"弦境仍在后台运行","播放和扒谱会继续。单击托盘图标回到窗口，右键可以退出，或修改点击 × 时的做法。",ToolTipIcon.Info);
+            Balloon("弦境仍在后台运行","播放和扒谱会继续。单击托盘图标回到窗口，右键可以退出，或修改点击 × 时的做法。",null);
         }
     }
     void Reveal(){
@@ -475,10 +593,11 @@ sealed class Studio : Form {
             CreateNoWindow=true,UseShellExecute=false,WorkingDirectory=Root,
             RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Utf8,StandardErrorEncoding=Utf8
         };
-        string lastError=null;
+        string lastError=null,source=Path.GetFileName(picked);
         try{
             task=Process.Start(start);
             SetJob(task);
+            analyzing=0;TrayTip();
             // Keep the window and the rest of the laptop responsive while separating.
             try{task.PriorityClass=ProcessPriorityClass.BelowNormal;}catch{}
             var stderr=task.StandardError.ReadToEndAsync();
@@ -488,6 +607,8 @@ sealed class Studio : Form {
                 var v=json.Deserialize<Dictionary<string,object>>(line);
                 if(S(v,"progress")=="-1"){lastError=S(v,"detail");continue;}
                 Post(new{type="progress",percent=D(v,"progress"),detail=S(v,"detail")});
+                int pct=(int)Math.Min(100,D(v,"progress"));
+                if(pct!=analyzing){analyzing=pct;TrayTip();}
             }
             var problem=await stderr;
             await Task.Run(()=>task.WaitForExit());
@@ -495,12 +616,16 @@ sealed class Studio : Form {
             if(closing)return;
             if(cancelled){Post(new{type="cancelled"});return;}
             if(task.ExitCode!=0||!File.Exists(Path.Combine(staging,"score.json"))){
-                Error(lastError??"未能生成琴谱，请换一段清晰录音再试。");return;
+                Error(lastError??"未能生成琴谱，请换一段清晰录音再试。");
+                if(Background)Balloon("扒谱没有完成",source+"："+(lastError??"未能生成琴谱，请换一段清晰录音再试。"),null);
+                return;
             }
             Directory.Move(staging,Song(id));
             picked=null;
             LoadScore(id);
+            if(Background)Balloon("扒谱完成",source+" 的琴谱已经生成，单击这里回到弦境。",null);
         }finally{
+            analyzing=-1;TrayTip();
             StopWorker(); if(task!=null)task.Dispose(); task=null;
             Cleanup(staging); activeDir=null;
         }
@@ -594,6 +719,8 @@ sealed class Studio : Form {
         try{
             await Updater.Download(updatePlan,home,p=>{if(p/2!=sent/2){sent=p;Post(new{type="update",info=new{state="progress",percent=p}});}});
             Post(new{type="update",info=new{state="ready",version=updatePlan.Version}});
+            updateReady=updatePlan.Version;
+            if(Background)Balloon("弦境 "+updateReady+" 已下载","单击这里重启并更新，大约几秒钟。不急的话，退出弦境时会自动换上新版本。","restart");
         }catch(Exception e){
             Post(new{type="update",info=new{state="error",message=Plain(e)}});
         }finally{updating=false;}
@@ -682,10 +809,18 @@ sealed class Studio : Form {
                     started=true;OnResize(EventArgs.Empty);
                     Post(new{type="version",local=Updater.LocalVersion().ToString()});
                     {var notice=Updater.TakeNotice(home);if(notice!=null)Post(notice);}
-                    if(!qa&&argv.Length>0&&File.Exists(argv[0]))Pick(argv[0]);
-                    else if((!qa||File.Exists(Path.Combine(shots,"resume.flag")))&&id!=""&&id!="demo")LoadScore(id);
-                    else Post(new{type="missing"});
+                    {
+                        // A file to open: from the command line, or handed over by a
+                        // second start while this window was still loading.
+                        string handed=null;
+                        if(!qa&&argv.Length>0&&File.Exists(argv[0]))Pick(argv[0]);
+                        else if(!qa&&(handed=Inbox.Take(home))!=null)Pick(handed);
+                        else if((!qa||File.Exists(Path.Combine(shots,"resume.flag")))&&id!=""&&id!="demo")LoadScore(id);
+                        else Post(new{type="missing"});
+                    }
                     break;
+                case "status":SetStatus(S(d,"title"),S(d,"playing")=="True");break;
+                case "shortcut":MakeShortcuts();break;
                 case "minimize":WindowState=FormWindowState.Minimized;break;
                 case "maximize":if(fullscreen)ToggleFull();else WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;break;
                 case "drag":if(!fullscreen){ReleaseCapture();SendMessage(Handle,0xA1,(IntPtr)2,CursorParam());}break;

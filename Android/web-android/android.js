@@ -6,6 +6,7 @@
 ;(()=>{
 const A=window.FretFlowAndroid||null
 const VERSION='2.1.0 安卓精简版'
+const RELEASES='https://github.com/aurorarain/GuitarFollower/releases/latest'
 const STEMS=['original.mp3','guitar.mp3','backing.mp3']
 const AUDIO=/\.(mp3|mp4|m4a|m4v|wav|aac|flac|wma|webm|mov|mkv|avi|ogg|opus|aiff?|ape|flv|3gp|amr)$/i
 const listeners=[]
@@ -231,7 +232,8 @@ async function handle(m){
       post({type:'aiStatus',configured:false})
       post({type:'error',message:'安卓精简版暂不支持 AI 校对。'});break
     case 'updateCheck':
-      if(!m.quiet)post({type:'update',info:{state:'error',message:'安卓精简版不支持软件内更新，新版本请到 GitHub Releases 下载安装包。'}})
+      // The app itself stays offline: the release page opens in the phone's browser.
+      if(!m.quiet)post({type:'update',info:{state:'manual',message:'安卓精简版不在应用内下载更新。点「打开发布页」查看有没有新版本，下载其中的安卓压缩包，解压后安装 APK 即可覆盖旧版本。',page:RELEASES}})
       break
     case 'openRelease':if(A&&m.url)A.openUrl(m.url);break
     case 'full':fullscreen=!fullscreen;post({type:'window',maximized:false,fullscreen});break
@@ -259,7 +261,8 @@ function notice(audio){
     '<li><b>导入谱子</b>：支持电脑版导出的弦境工程 <b>.fretflow</b>（里面的原声和分轨会一起导入）和谱面 <b>score.json</b>。</li>'+
     '<li><b>不支持离线自动识别</b>：手机的算力和电量不适合在本机运行分离和识谱模型。如果需要的人多，以后会接入 AI 在线识别。</li>'+
     '<li><b>小窗和后台</b>：支持分屏、小窗（拖动边缘调整大小）；播放时切到别的应用或锁屏会继续播放，通知栏可以暂停。听弹跟练在后台会关闭麦克风。</li>'+
-    '<li><b>暂不支持</b>：AI 校对、软件内更新（新版本请到 GitHub Releases 下载）。</li>'+
+    '<li><b>更新</b>：点右下角「?」→「检查更新」会在手机浏览器里打开 GitHub 发布页，下载新版本覆盖安装即可，应用本身不联网。</li>'+
+    '<li><b>暂不支持</b>：AI 校对、应用内自动下载更新。</li>'+
     '</ul><div class="ffBtns"><button type="button" id="ffOk">知道了</button></div></div>'
   el.hidden=false
   el.querySelector('#ffOk').onclick=()=>{el.hidden=true;localStorage.setItem('ffLiteSeen','1')}

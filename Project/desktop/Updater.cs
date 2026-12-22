@@ -16,7 +16,7 @@ using System.Web.Script.Serialization;
 // FretFlow-update.zip with every file except the large, rarely changing core
 // (runtime, WebView2, FFmpeg, separation model). Files are verified by SHA-256,
 // staged under %LOCALAPPDATA%\FretFlow\Update and swapped in by the launcher
-// on the next start, keeping the replaced files as a backup.
+// right after the window closes (or on the next start), keeping the replaced files as a backup.
 static class Updater {
     internal const string Api="https://api.github.com/repos/aurorarain/GuitarFollower/releases/latest";
     internal const string Page="https://github.com/aurorarain/GuitarFollower/releases";
@@ -209,12 +209,17 @@ static class Updater {
     // Each target is renamed aside, then the verified copy is put in place, so
     // a running executable and hard-linked copies are never written through.
     // Any failure restores every renamed file.
-    internal static void Apply(string home){
+    internal static bool Pending(string home){return File.Exists(Path.Combine(Dir(home),"pending.json"));}
+    // keepIfBusy: applied right after the window closed, a file may still be in
+    // use for a moment. Then everything is rolled back and the staged update is
+    // kept for the next start instead of being discarded.
+    internal static void Apply(string home,bool keepIfBusy=false){
         string dir=Dir(home),pendingFile=Path.Combine(dir,"pending.json"),staged=Path.Combine(dir,"staged");
         Clean();
         if(!File.Exists(pendingFile))return;
         var done=new List<Tuple<string,string>>();
         Dictionary<string,object> pending=null;
+        bool kept=false;
         try{
             pending=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(pendingFile,Utf8));
             Version v;
@@ -247,10 +252,13 @@ static class Updater {
                 try{if(File.Exists(done[i].Item1))File.Delete(done[i].Item1);}catch{}
                 try{if(done[i].Item2!=null)File.Move(done[i].Item2,done[i].Item1);}catch{}
             }
-            if(e.Message!="skip")try{File.WriteAllText(Path.Combine(dir,"failed.txt"),e.Message,Utf8);}catch{}
+            kept=keepIfBusy&&(e is IOException||e is UnauthorizedAccessException);
+            if(!kept&&e.Message!="skip")try{File.WriteAllText(Path.Combine(dir,"failed.txt"),e.Message,Utf8);}catch{}
         }finally{
-            try{File.Delete(pendingFile);}catch{}
-            try{if(Directory.Exists(staged))Directory.Delete(staged,true);}catch{}
+            if(!kept){
+                try{File.Delete(pendingFile);}catch{}
+                try{if(Directory.Exists(staged))Directory.Delete(staged,true);}catch{}
+            }
         }
     }
     // Old copies of a running executable can only be removed after it exits.
