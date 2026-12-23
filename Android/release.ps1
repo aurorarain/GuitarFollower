@@ -1,6 +1,6 @@
 ﻿# Upload the Android Lite ZIP into the release of the same version (tag v<version>),
 # next to the Windows ZIP. One GitHub release per version, one local folder per version.
-param([string]$Version = '2.1.0')
+param([string]$Version = '2.2.0')
 $ErrorActionPreference = 'Stop'
 $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'
 $repo = 'aurorarain/GuitarFollower'

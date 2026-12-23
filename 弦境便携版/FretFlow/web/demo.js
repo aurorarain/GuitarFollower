@@ -1,5 +1,5 @@
 import {ballad, feature} from './ballad.js'
-import {shape, midi, round} from './music.js'
+import {shape, midi, round, useInstrument} from './music.js'
 
 // Three original practice studies. The written fingerings, pitches and times are
 // kept together so trial playback, editing and export use the same events.
@@ -21,6 +21,7 @@ const studies=[
   }
 ]
 export function demo(index=0) {
+  useInstrument('guitar')
   if(index===3)return ballad()
   const study=studies[index]||studies[0]
   const {progression,names,bpm,meter}=study

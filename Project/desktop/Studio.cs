@@ -19,9 +19,9 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System.Reflection;
 [assembly:AssemblyTitle("弦境 FretFlow")]
-[assembly:AssemblyProduct("弦境 · 吉他 钢琴 小提琴 尤克里里练习室")]
+[assembly:AssemblyProduct("弦境 · 吉他 钢琴 小提琴 尤克里里 架子鼓练习室")]
 [assembly:AssemblyDescription("本机音视频扒谱、编配与跟练")]
-[assembly:AssemblyVersion("2.1.0.0")]
+[assembly:AssemblyVersion("2.2.0.0")]
 
 static class FretFlow {
     // Set when Windows ends the session, so nothing is started on the way out.
@@ -151,6 +151,9 @@ sealed class Studio : Form {
     protected override CreateParams CreateParams {
         get {
             var cp=base.CreateParams; cp.Style|=0x00020000|0x00010000|0x00080000;
+#if QA
+            cp.ExStyle|=0x08000000; // WS_EX_NOACTIVATE, including WebView initialization
+#endif
             if(Framed)cp.Style|=0x00C00000|0x00040000; // WS_CAPTION | WS_THICKFRAME, drawn as client area below
             return cp;
         }
@@ -377,7 +380,7 @@ sealed class Studio : Form {
         }
     }
     void Reveal(){
-        if(IsDisposed)return;
+        if(qa||IsDisposed)return;
         bool wasHidden=!Visible;
         if(wasHidden)Show();
         if(WindowState==FormWindowState.Minimized)ShowWindow(Handle,9); // SW_RESTORE keeps the maximized state
@@ -459,7 +462,7 @@ sealed class Studio : Form {
         try {
             var flags="--disable-background-networking --disable-component-update --disable-sync --disable-translate --no-first-run";
 #if QA
-            flags+=" --proxy-server=127.0.0.1:9 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+            flags+=" --mute-audio --proxy-server=127.0.0.1:9 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 #endif
             var opt=new CoreWebView2EnvironmentOptions();
             opt.AdditionalBrowserArguments=flags;
@@ -584,7 +587,7 @@ sealed class Studio : Form {
         string id=Id(),staging=Path.Combine(home,"Work",id);
         activeDir=staging;
         Directory.CreateDirectory(staging);
-        string instrument=new[]{"guitar","piano","violin","ukulele"}.Contains(S(d,"instrument"))?S(d,"instrument"):"guitar";
+        string instrument=new[]{"guitar","piano","violin","ukulele","drums"}.Contains(S(d,"instrument"))?S(d,"instrument"):"guitar";
         string arg="-B -I -X utf8 "+Quote(Path.Combine(Root,"engine","analyze.py"))+" "+
           Quote(picked)+" "+Quote(staging)+" "+(S(d,"mode")=="direct"?"direct":"mix")+" "+
           D(d,"start").ToString(CultureInfo.InvariantCulture)+" "+D(d,"end").ToString(CultureInfo.InvariantCulture)+" "+instrument;
@@ -660,7 +663,7 @@ sealed class Studio : Form {
     }
     async Task Export(Dictionary<string,object> d){
         string kind=S(d,"format"),id=S(d,"id");
-        var choices=new Dictionary<string,string>{{"fretflow","弦境工程"},{"txt","六线谱文本"},{"mid","MIDI 音符"},{"musicxml","MusicXML 六线谱"},{"pdf","PDF 六线谱"},{"guitar","分轨"},{"backing","伴奏"},{"original","原声"}};
+        var choices=new Dictionary<string,string>{{"fretflow","弦境工程"},{"txt","乐谱文本"},{"mid","MIDI 音符"},{"musicxml","MusicXML 乐谱"},{"pdf","PDF 乐谱"},{"guitar","分轨"},{"backing","伴奏"},{"original","原声"}};
         if(!choices.ContainsKey(kind))return;
         bool audio=new[]{"guitar","backing","original"}.Contains(kind);
         string ext=audio?"mp3":kind;
@@ -821,6 +824,10 @@ sealed class Studio : Form {
                     break;
                 case "status":SetStatus(S(d,"title"),S(d,"playing")=="True");break;
                 case "shortcut":MakeShortcuts();break;
+#if QA
+                // Never reposition a capture window onto the active desktop.
+                case "minimize":case "maximize":case "drag":case "resize":case "full":case "close":case "tray":break;
+#else
                 case "minimize":WindowState=FormWindowState.Minimized;break;
                 case "maximize":if(fullscreen)ToggleFull();else WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;break;
                 case "drag":if(!fullscreen){ReleaseCapture();SendMessage(Handle,0xA1,(IntPtr)2,CursorParam());}break;
@@ -832,20 +839,26 @@ sealed class Studio : Form {
                 }
                 case "full":ToggleFull();break;
                 case "close":RequestClose(false);break;
+#endif
                 case "quit":
                     if(closeTimer!=null)closeTimer.Stop();
                     if(S(d,"remember")=="True"){win.Close="quit";SavePrefs();}
                     closing=true;Close();break;
+#if !QA
                 case "tray":
                     if(closeTimer!=null)closeTimer.Stop();
                     if(S(d,"remember")=="True"){win.Close="tray";SavePrefs();}
                     HideToTray();break;
+#endif
                 case "stay":if(closeTimer!=null)closeTimer.Stop();break;
                 case "pick":
 #if QA
-                    if(File.Exists(Path.Combine(shots,"pick.txt"))){Pick(File.ReadAllText(Path.Combine(shots,"pick.txt"),Utf8).Trim()); break;}
+                    if(File.Exists(Path.Combine(shots,"pick.txt")))Pick(File.ReadAllText(Path.Combine(shots,"pick.txt"),Utf8).Trim());
+                    else Post(new{type="dismiss"});
+#else
+                    Pick(null);
 #endif
-                    Pick(null);break;
+                    break;
                 case "drop":
                     var f=e.AdditionalObjects.OfType<CoreWebView2File>().FirstOrDefault();
                     if(f!=null)Pick(f.Path);else Error("请拖入本机的音频或视频文件。");

@@ -1,5 +1,7 @@
+import {DRUMS,DRUM,HATS,drumNote,padName,padLabel,syncDrums} from './drums.js'
 import {icon,icons} from './icons.js'
 import {createTrack,chordChoices,shape,transpose,suggestCapo,assignFingers,fmt,fmtMeasure,OPEN,MODES,TECH,FINGERS,PIANO_FINGERS,strumNames,pianoNames,floorIdx,ceilIdx,midi,pitch,round,clamp,rightHand,rightFingers,validDoc,practicePhrases,INSTRUMENTS,ORDER,INST,STRINGS,FRETS,useInstrument,chordTones,pianoFingers,isBlack} from './music.js'
+import {pawPart,pawKey,pawId,isPaw,PAW_MODES} from './paw.js'
 import {featuredSong,featured} from './songs.js'
 import {Board} from './board.js'
 import {demo,demoNames} from './demo.js'
@@ -70,7 +72,29 @@ function history(from,to){
 }
 const player=new Player(tick,warn)
 const listener=new Listener(player,heard)
+const drumming=()=>INST.kind==='drums'
+const padHits=new Set()
+function strike(k,v=.88){
+  if(!DRUM[k])return
+  const n=drumNote(k,v)
+  player.preview({notes:[n]});neck.pluck([n])
+  if(!waiting)return
+  const ev=track[listenIndex]
+  if(!ev.notes.some(n=>n.k===k)){
+    mistakes.add(listenIndex)
+    $('#signal').textContent='再试一次 · '+DRUM[k].name
+    return
+  }
+  padHits.add(k)
+  if(ev.notes.every(n=>padHits.has(n.k))){
+    sessionCount++;advance()
+  }else target()
+}
 function onPick(n,right){
+  if(drumming()){
+    if(editing&&!right)return insertAt(player.t,n.k,0)
+    strike(n.k);return
+  }
   const keys=n.k!=null
   if(editing&&!right){
     const event=track[index()]
@@ -98,12 +122,17 @@ function stageFor(){
     stage.classList.add('flat2d');board.show(true);neck=board
     board.configure(doc,track)
   }
+  if(drumming()){
+    $('#hero').setAttribute('aria-label','架子鼓练习台')
+    stage.setAttribute('aria-label','点击鼓件或按标记的字母键演奏')
+    return
+  }
   $('#hero').setAttribute('aria-label','模拟'+INST.name+(INST.kind==='keys'?'键盘':'指板'))
   stage.setAttribute('aria-label',INST.name+(INST.kind==='keys'?'键盘，点击琴键试听':'指板，点击琴弦试听'))
 }
 const timeline=new Tab($('#tab'),$('#wave'),{
   seek:t=>seek(t),note:(i,s,e)=>selectNote(i,s,e),add:(t,s,e)=>insertAt(t,s,0,e),pause:()=>pause(),
-  loop:(a,b)=>setLoop(a,b),zoom:delta=>zoom(delta),string:s=>{if(!waiting&&INST.kind!=='keys')player.preview({notes:[{s,f:0}]})}
+  loop:(a,b)=>setLoop(a,b),zoom:delta=>zoom(delta),string:s=>{if(drumming())strike(s);else if(!waiting&&INST.kind!=='keys')player.preview({notes:[{s,f:0}]})}
 })
 player.volume(prefs.volume)
 player.tone=prefs.tone;player.ramp=prefs.ramp
@@ -124,20 +153,28 @@ function applyMode(name,force=false){
   if(!Object.hasOwn(MODES,name))name=Object.keys(MODES)[0]
   pause();hide()
   doc.tracks??={}
-  if(!doc.tracks[name])doc.tracks[name]=createTrack(doc,name)
-  if(!doc.tracks[name].length){
+  if(drumming()&&!doc.tracks.kit)doc.tracks.kit=createTrack(doc,'kit')
+  if(drumming()&&name!=='kit'){
+    // Part views are derived from the full kit, never serialized as stale copies.
+    track=createTrack(doc,name)
+    if(!track.length){toast('这份鼓谱没有该声部，已打开全鼓组。');name='kit'}
+  }
+  if(!doc.tracks[name]&&!drumming())doc.tracks[name]=createTrack(doc,name)
+  if(!drumming()&&!doc.tracks[name].length){
     delete doc.tracks[name]
     if(name!=='strum'&&Object.hasOwn(MODES,'strum')){toast('当前音区没有可用指法，已切到'+MODES.strum);return applyMode('strum',true)}
     if(name!=='lead'&&Object.hasOwn(MODES,'lead')){toast('当前音区没有可用指法，已切到'+MODES.lead);return applyMode('lead',true)}
     toast('当前节拍偏移超出歌曲，请调整首拍');return
   }
-  mode=name;track=doc.tracks[name];player.track=track
+  mode=name
+  if(!drumming()||name==='kit')track=doc.tracks[name]
+  player.track=track
   prefs.mode=mode;prefsSave()
   neck?.configure?.(doc,track)
   if(id!=='demo')put('songMode.'+id,mode)
   doc.practiceMode=mode
   mistakes=new Set();sessionCount=0;listenErrors=0
-  if(!force)editing=false
+  if(!force||drumming()&&mode!=='kit')editing=false
   render()
 }
 async function load(score,newId,source=''){
@@ -152,10 +189,21 @@ async function load(score,newId,source=''){
   stageFor()
   editing=false;dirty=false;undoStack.length=0;redoStack.length=0
   player.bind(doc,track,id)
+  if(isPaw(doc)){
+    player.source='band'
+    player.band=ORDER.filter(k=>k!==INST.id).map(k=>{
+      const saved=get('study'+pawKey(k))
+      const part=isPaw(saved)&&saved.instrument===k&&validDoc(saved)?saved:pawPart(k)
+      const play=part.tracks?.[PAW_MODES[k]]??part.score??pawPart(k).score
+      const inst=INSTRUMENTS[k]
+      return {inst,track:part.capo?play.map(e=>({...e,notes:e.notes.map(n=>({...n,f:n.f+part.capo}))})):play}
+    })
+  }
   put('lastSong',id);if(id==='demo')put('lastDemo',doc.study??0)
   applyMode(mode,true)
   if(newId!=='demo')schedule()
   if(doc.warning)toast(doc.warning,8000)
+  else if(drumming()&&doc.draft)toast('鼓谱初稿 · 请对照原声核对鼓件和重叠的击打。',6500)
   if(!doc.builtin&&newId!=='demo'){
     try{await player.setSource(source||(doc.stem&&!doc.warning?'guitar':'original'))}
     catch(e){warn('未能读取伴随音轨，仍可播放示范琴。')}
@@ -164,13 +212,35 @@ async function load(score,newId,source=''){
 // Featured studies: 0–3 are the guitar studies, an instrument id is that
 // instrument's featured song.
 const studyKey=k=>/^\d$/.test(String(k))?+k:String(k)
-function builtin(k){return typeof k==='number'?demo(k):featuredSong(k)}
+function builtin(k){
+  const previous=INST.id
+  try{
+    if(pawId(k))return pawPart(pawId(k))
+    if(typeof k==='number')return demo(k)
+    return featuredSong(k)
+  }finally{useInstrument(previous)}
+}
+function switchPart(k){
+  if(!Object.hasOwn(PAW_MODES,k))return
+  const keep=isPaw(doc),t=player.t,loop=player.loop,source=player.source
+  prefs.importAs=k
+  study(pawKey(k),true)
+  if(keep){
+    if(['demo','band','minus'].includes(source))player.source=source
+    if(loop)setLoop(...loop,false)
+    player.seek(t)
+  }
+}
+function partButtons(){
+  return '<div class="segBtns bandParts">'+ORDER.map(k=>btn('partStudy',INSTRUMENTS[k].name,k,isPaw(doc)&&INST.id===k?'active':'','data-n="'+k+'"')).join('')+'</div>'
+}
 function study(i=3,choose=false){
   i=studyKey(i)
-  if(typeof i==='number'?!demoNames[i]:!featured[i])i=3
+  if(typeof i==='number'?!demoNames[i]:!featured[i]&&!pawId(i))i=3
   save()
   const d=get('study'+i,null)
-  if(choose)mode=i===3?'strum':typeof i==='number'?'finger':Object.keys(INSTRUMENTS[i].modes)[0]
+  if(pawId(i))mode=choose?PAW_MODES[pawId(i)]:d?.practiceMode||PAW_MODES[pawId(i)]
+  else if(choose)mode=i===3?'strum':typeof i==='number'?'finger':Object.keys(INSTRUMENTS[i].modes)[0]
   load(d&&validDoc(d)?d:builtin(i),'demo')
 }
 function setInstrument(idName){
@@ -178,13 +248,26 @@ function setInstrument(idName){
   document.body.dataset.inst=INST.id
   player.tone=prefs.tones[INST.id]||(INST.id==='guitar'?prefs.tone:INST.tone)
   if(!INST.tones[player.tone])player.tone=INST.tone
+  if(drumming())player.preparePart('drums',[]).catch(()=>warn('鼓组采样未能全部载入。'))
   $('#modes').innerHTML=Object.entries(MODES).map(([k,v])=>'<button data-mode="'+k+'">'+icon(INST.modeIcons[k]||'music-2',19)+esc(v)+'</button>').join('')
   $('#instrument').innerHTML=icon(INST.id==='guitar'?'guitar':INST.id,18)+'<span>'+esc(INST.name)+'</span>'+icon('chevron-down',14)
   $('#sheetName').textContent=INST.sheet
-  by('tune').hidden=INST.kind==='keys'
+  by('tune').hidden=INST.kind==='keys'||drumming()
+  $('#aiButton').hidden=drumming()
+  $('#listen').innerHTML=icon(drumming()?'drum':'mic',18)+(drumming()?'敲击跟练':'听弹跟练')
+  $('#listen').title=drumming()?'点按鼓垫或键盘，敲齐再前进  W':'开启麦克风，弹对再往下走  W'
+  by('view').querySelector('span').textContent=drumming()?'鼓组':INST.kind==='keys'?'键盘':'指板'
+  by('view').title=drumming()?'鼓组提示':'设置指板与提示'
+  $('#chord').setAttribute('aria-label',drumming()?'当前鼓键和读谱说明':'当前和弦与指法')
+  $('#nextChord').title=drumming()?'跳到下一击':'跳到下个和弦'
+  $('#meta').title=drumming()?'节拍与速度':'调弦、变调夹与拍速校正'
+  $('#tab').setAttribute('aria-label',INST.sheet+'时间轴，左右方向键逐组试听')
+  by('smaller').title='缩小'+INST.sheet+'  −';by('larger').title='放大'+INST.sheet+'  +'
+  $('#edit').title=drumming()?'点鼓点修改，点网格添加  E':'点击音符修改，点击空白处添加  E'
+  $$('.hands .kicker').forEach((b,i)=>b.textContent=(drumming()?['本拍','下拍']:['左手','右手'])[i])
   by('exhibit').hidden=INST.id!=='guitar'
-  $('#legendNow').textContent=INST.kind==='keys'?'右手':'当前按指'
-  $('#legendNext').textContent=INST.kind==='keys'?'左手':'下一手'
+  $('#legendNow').textContent=drumming()?'当前击打':INST.kind==='keys'?'右手':'当前按指'
+  $('#legendNext').textContent=drumming()?'下一击':INST.kind==='keys'?'左手':'下一手'
   board?.resize()
 }
 function render(){
@@ -193,10 +276,11 @@ function render(){
   $('#title').textContent=doc.title
   $('#title').title=doc.title
   $('#coach').hidden=!(doc.builtin&&(doc.study===3||typeof doc.study==='string'))
+  $('#coach').title=isPaw(doc)?'换声部与分段练习':'查看本段练法与和弦转换'
   $('#coach').textContent=doc.arrangement||'副歌练习版'
   $('.album').innerHTML=cover(doc.builtin?(doc.cover??doc.study):-1)
   const key=String(doc.key||'').replace(/m$/,'')
-  $('#meta').innerHTML=[INST.kind!=='fret'?esc(INST.name):'',doc.capo?esc(transpose(String(doc.key||''),-doc.capo))+' 指法':esc(key)+(String(doc.key).endsWith('m')?' 小调':' 大调'),doc.bpm+' BPM',doc.meter+'/4',doc.capo?'夹 '+doc.capo+' 品':INST.id==='guitar'?'标准调弦':esc(INST.tuning)].filter(Boolean).join('<b></b>')
+  $('#meta').innerHTML=[INST.kind!=='fret'?esc(INST.name):'',drumming()?'':doc.capo?esc(transpose(String(doc.key||''),-doc.capo))+' 指法':esc(key)+(String(doc.key).endsWith('m')?' 小调':' 大调'),doc.bpm+' BPM',doc.meter+'/4',doc.capo?'夹 '+doc.capo+' 品':INST.id==='guitar'?'标准调弦':esc(INST.tuning)].filter(Boolean).join('<b></b>')
   $('#duration').textContent=fmt(doc.duration)
   $$('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode===mode);b.setAttribute('aria-pressed',b.dataset.mode===mode)})
   $('#pulses').innerHTML='<b></b>'.repeat(doc.meter)
@@ -210,12 +294,12 @@ function render(){
   by('undo').disabled=!undoStack.length
   by('redo').disabled=!redoStack.length
   const unclear=doc.builtin?0:track.filter(e=>!e.suggested&&(e.omitted||e.notes.some(n=>n.c<.54))).length
-  $('#contextText').innerHTML=editing?'<small>点数字修改 · 点弦线加音</small><button data-do="undo" class="gold">撤销</button>':
+  $('#contextText').innerHTML=editing?'<small>'+(drumming()?'点鼓点修改 · 点网格加鼓':'点音符修改 · 点空白加音')+'</small><button data-do="undo" class="gold">撤销</button>':
     mode==='strum'?'<span>'+(INST.kind==='keys'?'伴奏织体':'建议扫弦')+'</span><button data-do="pattern">'+esc((INST.kind==='keys'?pianoNames:strumNames)[doc.pattern||'folk'])+icon('chevron-down',14)+'</button>':
-    (doc.warning?'<button class="review" data-do="warning">'+icon('triangle-alert',14)+'参考编配</button>':'')+
+    (doc.warning||drumming()&&doc.draft?'<button class="review" data-do="warning">'+icon('triangle-alert',14)+(drumming()?'鼓谱初稿':'参考编配')+'</button>':'')+
     (unclear?'<button class="review" data-do="review" title="跳到下一个待复核音">'+icon('scan-line',15)+unclear+' 处待核对</button>':'')+
-    (doc.builtin?'':'<button data-do="ai" title="用你的 AI 密钥复核调性、和弦与误识别音">'+icon('sparkles',15)+'AI 校对</button>')+
-    '<button data-do="noteHelp" title="查看左右手指法和技巧符号">'+icon('hand',15)+'指法说明</button>'
+    (doc.builtin||drumming()||document.documentElement.classList.contains('android')?'':'<button data-do="ai" title="用你的 AI 密钥复核调性、和弦与误识别音">'+icon('sparkles',15)+'AI 校对</button>')+
+    (drumming()?'<button data-do="noteHelp">'+icon('drum',15)+'鼓谱说明</button>':'<button data-do="noteHelp" title="查看左右手指法和技巧符号">'+icon('hand',15)+'指法说明</button>')
   timeline.set(doc,track)
   tick()
 }
@@ -231,7 +315,7 @@ function tick(frame=false){
     prevBar=measure
   }
   if(prevBeat!==beat){$$('#pulses b').forEach((b,i)=>b.className=i===beat?'lit':'');prevBeat=beat}
-  if(prevChord!==ch){
+  if(!drumming()&&prevChord!==ch){
     $('#chord').innerHTML=styled(nameChord(doc.chords[ch]))
     const next=doc.chords[ch+1]
     $('#nextChord').innerHTML=next?styled(nameChord(next)):''
@@ -243,15 +327,33 @@ function tick(frame=false){
     $$('#parts button').forEach((b,i)=>b.classList.toggle('active',i===seg))
     prevSegment=seg
   }
-  if(idx!==prevIndex){
+  const before=track[idx].t>t+.015
+  const rest=!waiting&&(before||((isPaw(doc)||drumming())&&
+    (track[idx+1]?.t??doc.duration)-track[idx].t>60/doc.bpm*1.25&&
+    t-track[idx].t>Math.max(.28,...track[idx].notes.map(n=>n.d||.1))))
+  const active=rest?(before?-1:idx+.5):idx
+  if(rest&&active!==prevIndex){
+    const next=track[before?idx:idx+1]
+    const cue=next?.notes.map(n=>({...n,name:drumming()?padName(n):pitch(midi(n,doc.capo),false)}))||[]
+    neck.set([],cue,{...prefs,capo:doc.capo,strike:[],reduced:media.matches},false)
+    $('#leftTip').textContent='休止'
+    $('#rightTip').textContent=next?'第 '+fmtMeasure(doc,next.t)+' 小节进入':'结束'
+    $('#stage').setAttribute('aria-label','休止')
+    if(drumming()){
+      $('#chord').textContent='休止'
+      $('#nextChord').textContent=next?padLabel(next):''
+      $('#nextChord').disabled=!next;$('.chordArrow').style.visibility=next?'visible':'hidden'
+    }
+    prevIndex=active
+  }else if(!rest&&idx!==prevIndex){
     const ev=track[idx],ns=ev.notes
-    const addName=n=>({...n,name:pitch(midi(n,doc.capo),false)})
+    const addName=n=>({...n,name:drumming()?padName(n):pitch(midi(n,doc.capo),false)})
     const next=track[idx+1]
     const sweep=mode==='strum'&&ev.suggested&&INST.kind==='fret'
     const leftGrip=sweep?shape(nameChord(doc.chords[ch]),doc.easy):ns
     const future=sweep?(doc.chords[ch+1]?shape(nameChord(doc.chords[ch+1]),doc.easy):[]):(next?.notes||[])
     neck.set(leftGrip.map(addName),future.map(addName),{...prefs,capo:doc.capo,strike:ns,tech:ev.tech,bow:idx%2?-1:1,reduced:media.matches},frame&&player.playing)
-    const left=INST.kind==='keys'?ns.map(n=>pitch(n.k)):ns.map(n=>stringName(n.s)+' '+(n.f?n.f+(INST.kind==='bow'?'':' 品'):'空弦'))
+    const left=drumming()?ns.map(padName):INST.kind==='keys'?ns.map(n=>pitch(n.k)):ns.map(n=>stringName(n.s)+' '+(n.f?n.f+(INST.kind==='bow'?'':' 品'):'空弦'))
     if(INST.kind!=='fret')handTips(ev,idx)
     else{
     const tip=sweep?'保持 '+nameChord(doc.chords[ch])+' 手型':left.length>2?'按 '+nameChord(doc.chords[ch])+' · '+ns.map(n=>n.s).join('、')+' 弦':left.join(' + ')
@@ -285,10 +387,19 @@ function tick(frame=false){
     $('#listener').hidden=!waiting;$('#contextText').hidden=waiting
     if(waiting)target()
   }
-  timeline.update({t,index:idx,loop:player.loop,edit:editing,showPicking:prefs.picking})
+  timeline.update({t,index:active,loop:player.loop,edit:editing,showPicking:prefs.picking})
 }
 function handTips(ev,idx){
   const ns=ev.notes
+  if(drumming()){
+    const next=track[idx+1]
+    $('#chord').textContent=padLabel(ev)
+    $('#nextChord').textContent=next?padLabel(next):''
+    $('#nextChord').disabled=!next;$('.chordArrow').style.visibility=next?'visible':'hidden'
+    $('#leftTip').textContent=ns.map(padName).join(' + ')
+    $('#rightTip').textContent=next?next.notes.map(padName).join(' + '):'结束'
+    return
+  }
   if(INST.kind==='keys'){
     const hand=h=>{
       const xs=ns.filter(n=>n.h===h).sort((a,b)=>a.k-b.k)
@@ -342,7 +453,10 @@ function refresh(){
   schedule();render()
 }
 function changedTrack(){
-  pause();doc.tracks[mode]=track;refresh()
+  pause()
+  if(drumming())syncDrums(doc,track)
+  else doc.tracks[mode]=track
+  refresh()
 }
 function changeGrid(){
   delete doc.tracks.strum
@@ -448,10 +562,10 @@ function openImport(){
     row('importMode','清晰独奏','music-2','推荐用于独奏、教学片段和单件乐器录音，直接识别，速度最快。','data-n="direct"',prefs.analysis==='direct')+
     '</div>'+cut+'<h2>只扒想练的一段</h2>'+hint('起止位置支持分秒或秒数。留空处理全曲，每次最长 20 分钟。')+
     '<div class="line twoFields"><label>从 '+field('startTime',pendingImport.start?fmt(pendingImport.start,true):'','placeholder="00:00"')+'</label><label>到 '+field('endTime',pendingImport.end?fmt(pendingImport.end,true):'','placeholder="曲末"')+'</label></div>'+formError+
-    suggestion('选项会记住音频类型，时间范围只用于本次导入。歌曲保存在本机，可随时改谱。')+
+    suggestion(importAs()==='drums'?'根据起音和频谱估计底鼓、军鼓、通鼓与镲片。鼓组重叠或混响较重时请对照原声修正。':'选项会记住音频类型，时间范围只用于本次导入。歌曲保存在本机，可随时改谱。')+
     foot('importPick','选择音频或视频',btn('dismiss','取消')))
 }
-const importAs=()=>INSTRUMENTS[prefs.importAs]?prefs.importAs:INST.id
+const importAs=()=>Object.hasOwn(INSTRUMENTS,prefs.importAs)?prefs.importAs:INST.id
 function chooseFile(){
   const start=parseTime(val('startTime')),end=parseTime(val('endTime'))
   if(!Number.isFinite(start+end)||start<0||start>86400||end&&end-start<.25||end-start>1200){err('请确认结束位置在起点之后，且时长不超过 20 分钟。');return}
@@ -462,7 +576,7 @@ function analyze(filename){
   pause();busyFile=filename;progress=true
   dialog('正在扒谱','<div class="job"><div class="jobIcon">'+icon('audio-waveform',29)+'</div><div class="grow"><h3 class="ellipsis">'+esc(filename)+'</h3><small class="muted">'+(prefs.analysis==='mix'?'完整歌曲 · 提取'+INSTRUMENTS[importAs()].stem+'声部':'清晰独奏 · 直接分析')+' · '+INSTRUMENTS[importAs()].name+'</small></div></div>'+
     '<div id="progress"><b></b></div><div class="line"><span id="phase">启动本地分析引擎</span><b class="gold" id="percent">0%</b></div>'+
-    hint('完成后会自动打开六线谱。橙色小点表示需要你听一听的地方。')+
+    hint('完成后会自动打开'+INSTRUMENTS[importAs()].sheet+'。橙色小点表示需要复核的位置。')+
     '<div class="btns">'+btn('cancel','取消分析')+'</div>',false,true)
   priorJob=Array.from(modal.children).slice(1).map(el=>el.outerHTML).join('')
   send('analyze',{mode:prefs.analysis,instrument:importAs(),...pendingImport})
@@ -470,6 +584,7 @@ function analyze(filename){
 }
 let archiveView=false
 function coachTip(){
+  if(drumming())return '先在鼓身模式练稳底鼓与军鼓，再单练镲片。切回全鼓组，打开「敲击跟练」，逐拍把手脚合起来。'
   if(INST.kind==='keys')return ({finger:'双手版先分手练：右手唱旋律，左手按 1-5-8 分解和弦。两手都稳了再合手。',lead:'右手旋律跟着下落音符走，指法数字写在音符底部。',strum:'伴奏织体由和弦生成，左手低音落在每小节第一拍。'})[mode]
   if(INST.kind==='bow')return '先空弦长弓找稳音色，再加左手。指位谱的数字是手指，0 是空弦；上方简谱方便视唱。'
   if(INST.id==='ukulele')return ({strum:'右手食指下扫用指甲，上扫用指肚，手腕放松。点和弦可看四弦按法。',finger:'拇指管 4、3 弦，食指和中指管 2、1 弦。',lead:'单音版保留主旋律，适合先唱再弹。'})[mode]
@@ -485,7 +600,8 @@ function coach(){
   dialog('分段练习 · '+seg.name,
     '<div class="coachCover"><span>'+cover(doc.cover??3)+'</span><div><h3>'+esc(doc.title)+'</h3><small>'+esc(guitar?'孙燕姿原唱 · 参考李荣浩版调性':(doc.sub||'')+' · '+INST.name)+'</small></div></div>'+
     hint(guitar?'本地吉他示范，由弦境重新编配。原始练法为 G 指法，夹 1 品，实际音高为 A♭。':doc.credit||'')+
-    '<div class="coachChords">'+labels.slice(0,8).map(esc).join(' <i>→</i> ')+'</div><p>'+esc(advice||'先练熟每次和弦转换，再开节拍器跟弹。')+'</p>'+
+    (isPaw(doc)?partButtons():'')+
+    '<div class="coachChords">'+(drumming()?track.slice(ceilIdx(track,a),ceilIdx(track,b)).slice(0,5).map(padLabel).join('　'):labels.slice(0,8).map(esc).join(' <i>→</i> '))+'</div><p>'+esc(advice||'先练熟每次和弦转换，再开节拍器跟弹。')+'</p>'+
     hint(coachTip())+
     '<div class="btns">'+btn('dismiss','返回')+btn('practiceSection','以 0.75× 循环本段','repeat','primary','data-n="'+j+'"')+'</div>')
 }
@@ -503,11 +619,12 @@ function listLibrary(term){
   const studies=[3,'piano','violin','ukulele',0,1,2].map(k=>{const local=get('study'+k);return [local&&validDoc(local)?local:typeof k==='number'?demoNames[k]:featured[k],k]})
     .filter(([d,k])=>match(d.title)||match(d.sub||'')||match(INSTRUMENTS[typeof k==='number'?'guitar':k].name)||k===3&&match('孙燕姿 李荣浩 副歌'))
   const songs=library.filter(d=>match(d.title))
-  $('#books').innerHTML=(!archiveView&&studies.length?'<div class="title2">精选练习</div><div class="bookGrid">'+studies.map(([d,k])=>
+  const band=!archiveView&&['一爪定拍','弦境原创','五件合奏',...ORDER.map(k=>INSTRUMENTS[k].name)].some(match)
+  $('#books').innerHTML=(band?'<div class="title2">一爪定拍 · 五件合奏</div>'+partButtons():'')+(!archiveView&&studies.length?'<div class="title2">精选练习</div><div class="bookGrid">'+studies.map(([d,k])=>
     '<button data-do="study" data-n="'+k+'" style="--tone:'+TONE[typeof k==='number'?'guitar':k]+'" class="book book'+k+(id==='demo'&&doc.study===k?' current':'')+'"><span class="bookArt">'+cover(typeof k==='number'?k:COVER[k])+'</span><strong class="ellipsis">'+esc(d.title)+'</strong><small>'+esc(INSTRUMENTS[typeof k==='number'?'guitar':k].name)+' · '+(k===3?'副歌练习版':typeof k==='number'?'原创':esc(d.sub||'练习版'))+' · '+d.bpm+' BPM</small></button>'
   ).join('')+'</div>':'')+
   '<div class="title2">'+(archiveView?'已归档':'本地导入')+' · '+songs.length+'</div><div class="scroller">'+(songs.length?songs.map(s=>archiveView?row('restore',s.title,'archive-restore','点击恢复到曲库 · '+fmt(s.duration),'data-n="'+esc(s.id)+'"'):'<div class="entry">'+row('open',s.title,INSTRUMENTS[s.instrument]&&s.instrument!=='guitar'?s.instrument:'file-music',(INSTRUMENTS[s.instrument]?INSTRUMENTS[s.instrument].name+'  ·  ':'')+fmt(s.duration)+'  ·  '+s.bpm+' BPM'+(s.saved?'  ·  '+s.saved:''),'data-n="'+esc(s.id)+'"',s.id===id)+btn('confirmArchive','','archive','','data-n="'+esc(s.id)+'" title="移出曲库"')+'</div>').join(''):
-    hint(term?'没有找到这首曲子。':archiveView?'这里还没有归档。':'把一段演奏录音或视频拖进窗口，即可生成你的第一首谱。'))+'</div>'
+    hint(term?'没有找到这首曲子。':archiveView?'这里还没有归档。':document.documentElement.classList.contains('android')?'点「导入谱子」添加弦境工程或 score.json。':'把一段演奏录音或视频拖进窗口，即可生成你的第一首谱。'))+'</div>'
 }
 function archiveDialog(el){
   const s=library.find(d=>d.id===dataKey(el));if(!s)return
@@ -516,7 +633,7 @@ function archiveDialog(el){
 }
 function exportMenu(){
   pause();save()
-  let opts=[['fretflow','弦境工程','archive','各练法的当前琴谱与可用音轨'],['pdf','PDF '+INST.sheet,'file-text','A4 可打印琴谱'],['mid','MIDI','music-2','保留节拍、起音和音高'],['musicxml','MusicXML','file-music',INST.kind==='keys'?'双手大谱表与指法':INST.kind==='bow'?'五线谱与小提琴指法':'带弦号与品位的制谱文件'],['txt','纯文本'+INST.sheet,'align-justify','适合复制到笔记或分享']]
+  let opts=[['fretflow','弦境工程','archive','各练法的当前琴谱与可用音轨'],['pdf','PDF '+INST.sheet,'file-text','A4 可打印琴谱'],['mid','MIDI','music-2',drumming()?'第 10 通道 · 保留鼓号与力度':'保留节拍、起音和音高'],['musicxml','MusicXML','file-music',drumming()?'无固定音高打击乐谱':INST.kind==='keys'?'双手大谱表与指法':INST.kind==='bow'?'五线谱与小提琴指法':'带弦号与品位的制谱文件'],['txt','纯文本'+INST.sheet,'align-justify','适合复制到笔记或分享']]
   if(!doc.builtin&&id!=='demo'){
     opts.push(['original','原声音轨','audio-lines','MP3'])
     if(doc.stem)opts.push(['guitar',srcName('guitar'),'audio-lines','MP3'],['backing',srcName('backing'),'mic-vocal','MP3'])
@@ -532,18 +649,18 @@ async function doExport(el){
 }
 function songPanel(){
   pause()
-  const recommend=suggestCapo(doc.chords)
+  const recommend=INST.kind==='fret'?suggestCapo(doc.chords):0
   const keyNames=Object.fromEntries(chordChoices.slice(0,24).map(k=>[k,k]))
   dialog('曲目信息与校拍',
     (doc.builtin&&doc.study===3?hint('《我不难过》 · 孙燕姿原唱 · 参考李荣浩版练习调性。弦境编配，仅含自制吉他示范。'):'')+
     line('曲名',field('songName',doc.title,'maxlength="120" style="width:72%"'))+
-    line('调性',select('tonality',keyNames,doc.key))+line('拍号',select('meter',{2:'2 / 4',3:'3 / 4',4:'4 / 4',6:'6 / 4'},doc.meter))+
+    (drumming()?field('tonality',doc.key||'C','type="hidden"'):line('调性',select('tonality',keyNames,doc.key)))+line('拍号',select('meter',{2:'2 / 4',3:'3 / 4',4:'4 / 4',6:'6 / 4'},doc.meter))+
     line('每分钟拍数','<div class="opts">'+btn('halve','½')+number('bpm',doc.bpm,20,360,.1)+btn('twice','×2')+btn('tap','点按测速')+'</div>')+
     line('首拍位置','<div class="opts">'+field('offset',fmt(doc.offset,true),'style="width:104px"')+btn('onBeat','对齐播放线')+'</div>')+
     (INST.kind==='fret'?cut+line('变调夹',select('capo',Object.fromEntries(Array.from({length:INST.capo+1},(_,k)=>[k,k?'第 '+k+' 品':'不使用'])),doc.capo))+
     '<div class="hint">'+esc(INST.tuning)+' · '+(recommend?'弹唱建议夹在 '+recommend+' 品，可减少大横按。':'这首曲子适合用原位和弦练习。')+'</div>':'<input type="hidden" id="capo" value="0">'+hint(INST.tuning))+
     (doc.credit?hint(doc.credit):'')+
-    hint('改拍会更新扫弦节奏。变调夹保持原调并重新排指，超出音域的低音会省去。更换夹位会覆盖各模式改谱，可撤销。')+formError+
+    hint(drumming()?'校拍只改变谱面网格与节拍器，鼓点保持原来的时间位置。':'改拍会更新扫弦节奏。变调夹保持原调并重新排指，超出音域的低音会省去。更换夹位会覆盖各模式改谱，可撤销。')+formError+
     foot('applySong','保存修改',(id==='demo'?btn('resetStudy','还原练习曲'):'')+btn('dismiss','取消')))
 }
 let tapTimes=[]
@@ -711,6 +828,7 @@ function keyDiagram(name){
   return parts.join('')+'</svg><small class="muted" style="display:block">'+ks.map(k=>esc(pitch(k))).join(' · ')+'</small>'
 }
 function chordPanel(el){
+  if(drumming())return noteHelp()
   pause()
   const k=currentChord(),c=doc.chords[k],name=nameChord(c)
   const next=nameChord(doc.chords[k+1])
@@ -745,12 +863,24 @@ function pattern(el){
 
 
 
+function editDrums(){
+  if(drumming()&&mode!=='kit'){
+    applyMode('kit',true)
+    toast('已切到全鼓组，改动同步到两种分练。')
+  }
+}
 function editableNote(i,s){
   const e=track[i]
-  return e?.notes.find(n=>INST.kind==='keys'?n.k===s:n.s===s)
+  return e?.notes.find(n=>drumming()||INST.kind==='keys'?n.k===s:n.s===s)
 }
 function writeNote(i,s,f){
   const ev=track[i]
+  if(drumming()){
+    if(!ev||!DRUM[s]||editableNote(i,s))return
+    remember()
+    if(HATS.includes(s))ev.notes=ev.notes.filter(n=>!HATS.includes(n.k))
+    ev.notes.push(drumNote(s));changedTrack();return
+  }
   if(INST.kind==='keys'){
     if(!ev)return
     remember()
@@ -770,16 +900,17 @@ function writeNote(i,s,f){
 }
 function insertAt(t,s,f,event){
   pause()
+  if(drumming()&&(!DRUM[s]||mode!=='kit'))return
   t=round(clamp(t,0,Math.max(0,doc.duration-.01)))
   const next=ceilIdx(track,t)
-  let i=[next,next-1].find(k=>track[k]&&Math.abs(t-track[k].t)<.04)
+  let i=[next,next-1].find(k=>track[k]&&Math.abs(t-track[k].t)<(drumming()?.018:.04))
   if(i!=null){
     if(!editableNote(i,s))writeNote(i,s,f)
   }else{
     remember()
     i=next
     const d=Math.min(60/doc.bpm,doc.duration-t)
-    const e=INST.kind==='keys'?pianoFingers([{t,notes:[{k:s,h:s>=60?'R':'L',c:1,d}]}])[0]:{t,notes:assignFingers([{s,f,c:1,d}])}
+    const e=drumming()?{t,notes:[drumNote(s)]}:INST.kind==='keys'?pianoFingers([{t,notes:[{k:s,h:s>=60?'R':'L',c:1,d}]}])[0]:{t,notes:assignFingers([{s,f,c:1,d}])}
     track.splice(i,0,e)
     changedTrack()
   }
@@ -793,6 +924,7 @@ function selectNote(i,s,event){
   if(!player.playing&&!wasPlaying&&!waiting){player.preview(track[i]);neck.pluck(track[i].notes)}
   if(!editing){hide();return}
   editIndex=i;editString=s
+  if(drumming())return drumPopup(i,s,event)
   if(INST.kind==='keys')return keyPopup(i,s,event)
   const e=track[i],n=editableNote(i,s)
   const choices=Object.fromEntries(Array.from({length:STRINGS},(_,i)=>[i+1,stringName(i+1)+' · '+pitch(OPEN[i+1]+doc.capo,false)]))
@@ -830,6 +962,26 @@ function keyPopup(i,k,event){
     line('时值 · 秒',number('noteLength',round(n.d||60/doc.bpm),.02,30,.01))+formError+
     '<div class="btns">'+btn('deleteNote','','trash-2','danger','title="删除该音"')+(id!=='demo'&&!doc.builtin?btn('audition','原声','headphones'):'')+btn('previewNote','试听')+btn('saveNote','确定','','primary')+'</div>',343,coords)
 }
+function drumPopup(i,k,event){
+  const n=editableNote(i,k),e=track[i]
+  const choices=Object.fromEntries(DRUMS.map(p=>[p.k,p.name+'  ·  '+p.key]))
+  const coords=event?{x:event.clientX+14,y:event.clientY+12}:null
+  if(coords&&coords.x+352>innerWidth)coords.x=event.clientX-355
+  panel('notes',$('#edit'),'修改鼓点 · '+padName(n),
+    line('鼓件',select('pad',choices,k))+line('力度 %',number('velocity',Math.max(1,Math.round(n.v*100)),1,100))+
+    line('整组起拍','<div class="opts">'+field('noteStart',fmt(e.t,true),'style="width:95px"')+btn('snap','吸附')+'</div>')+
+    hint('时间调整会移动这一拍的全部鼓点。力度只作用于所选鼓件。')+formError+
+    '<div class="btns">'+btn('deleteNote','','trash-2','danger','title="删除鼓点"')+(id!=='demo'&&!doc.builtin?btn('audition','原声','headphones'):'')+btn('previewNote','试听')+btn('saveNote','确定','','primary')+'</div>',340,coords)
+}
+function readDrum(){
+  const k=+val('pad'),v=+val('velocity')/100,e=structuredClone(track[editIndex])
+  const t=fmt(e.t,true)===val('noteStart')?e.t:parseTime(val('noteStart'))
+  if(!DRUM[k]||!(v>0&&v<=1)||!(t>=0&&t<doc.duration))return err('请检查鼓件、力度和起拍位置。')
+  if(e.notes.some(n=>n.k!==editString&&(n.k===k||HATS.includes(k)&&HATS.includes(n.k))))return err('同一拍不能重复鼓件或同时开闭踩镲。')
+  if(t!==e.t&&track.some((x,i)=>i!==editIndex&&Math.abs(x.t-t)<.012))return err('这个位置已有一组鼓点。')
+  Object.assign(e.notes.find(n=>n.k===editString),{k,v,c:1})
+  e.t=t;return e
+}
 function readKey(){
   const k=Number(val('keyName')),d=Number(val('noteLength')),t=parseTime(val('noteStart'))
   if(!(d>=.02&&d<=30)||!Number.isFinite(t)||t<0||t>=doc.duration){err('请检查时值和起音位置。');return}
@@ -844,6 +996,7 @@ function readKey(){
   return e
 }
 function readNote(){
+  if(drumming())return readDrum()
   if(INST.kind==='keys')return readKey()
   const s=Number(val('string')),f=Number(val('fret')),d=Number(val('noteLength')),t=parseTime(val('noteStart'))
   if(val('fret')===''||!Number.isInteger(f)||f<0||f+doc.capo>FRETS||!(d>=.02&&d<=30)||!Number.isFinite(t)||t<0||t>=doc.duration){
@@ -901,13 +1054,14 @@ async function audition(){
   refTimer=setTimeout(stopRef,1300/player.speed)
 }
 function review(){
-  pause();editing=true
+  pause();editDrums();editing=true
   let i=index()
   for(let k=1;k<=track.length;k++){
     const j=(i+k)%track.length,e=track[j]
     if(!e.suggested&&(e.omitted||e.notes.some(n=>n.c<.54))){
       render()
-      selectNote(j,(e.notes.find(n=>n.c<.54)||e.notes[0]).s)
+      const n=e.notes.find(n=>n.c<.54)||e.notes[0]
+      selectNote(j,n.k??n.s)
       return
     }
   }
@@ -921,14 +1075,15 @@ function speedPanel(el){
     cut+check('ramp','每轮循环后提速 5%')+hint('原声与分轨变速时保持音高。循环提速最高到原速。'),306)
 }
 function sourcePanel(el){
-  const available=id==='demo'||doc.builtin?['demo']:doc.stem?['guitar','original','backing','demo']:['original','demo']
-  const info={guitar:['audio-lines','从歌曲中提取的'+INST.stem+'声部'],original:['audio-waveform','听原始录音核对细节'],backing:['mic-vocal','跟其他声部合奏'],demo:['music-2','按当前琴谱示范']}
+  const available=isPaw(doc)?['band','minus','demo']:id==='demo'||doc.builtin?['demo']:doc.stem?['guitar','original','backing','demo']:['original','demo']
+  const info={band:['audio-lines','五件乐器同步演奏，当前声部跟随所选练法'],minus:['mic-vocal','留出'+INST.name+'，和其他四件乐器一起练'],guitar:['audio-lines','从歌曲中提取的'+INST.stem+'声部'],original:['audio-waveform','听原始录音核对细节'],backing:['mic-vocal','跟其他声部合奏'],demo:['music-2','按当前谱面示范']}
   panel('source',el,'播放音轨',available.map(k=>row('switchSource',srcName(k),...info[k],'data-n="'+k+'"',k===player.source)).join('')+cut+
     (Object.keys(INST.tones).length>1?line('示范音色',options('tone',INST.tones,player.tone,'segBtns')):'')+
-    (player.source!=='demo'?line('叠加示范琴','<span id="guideText">'+Math.round(player.guide*100)+'%</span>')+range('guide',Math.round(player.guide*100)):'')+
+    (!player.sampled?line(drumming()?'叠加示范鼓':'叠加示范琴','<span id="guideText">'+Math.round(player.guide*100)+'%</span>')+range('guide',Math.round(player.guide*100)):'')+
     (doc.warning?hint(doc.warning):''),320)
 }
 function viewPanel(el){
+  if(drumming())return panel('view',el,'鼓组与跟练',check('preview','圈出下一击')+row('noteHelp','鼓件与快捷键','keyboard','按住 Shift 轻击，松开重击')+hint('按 W 开始敲击跟练。按下鼓垫或对应字母键，敲齐当前一组后继续。'),315)
   const guitar=INST.id==='guitar',keys=INST.kind==='keys'
   panel('view',el,keys?'键盘与跟练':'指板与跟练',line(keys?'琴键标记':'指板标记',options('label',keys?{finger:'指法',pitch:'音名'}:{finger:'指号',fret:INST.kind==='bow'?'半音':'品位',pitch:'音名'},prefs.label,'segBtns'))+
     (keys?'':check('plucking',INST.kind==='bow'?'琴身与弓法特写':'右手拨弦特写'))+check('preview',keys?'描出下一组琴键':'预告下一手')+(INST.kind==='fret'?check('picking','谱下显示右手指法'):'')+
@@ -936,6 +1091,12 @@ function viewPanel(el){
     (guitar&&guitarNeck?.fallback?hint('当前显卡不支持三维渲染，已切换到平面指板。'):''),338)
 }
 function noteHelp(){
+  if(drumming())return dialog('读鼓谱与敲击跟练',
+    '<div class="refCards">'+[false,true].map(m=>'<section><h3>'+(m?'镲片 · 交叉符号':'鼓身 · 实心符号')+'</h3>'+
+      DRUMS.filter(p=>!!p.metal===m).map(p=>line(p.name+'  ·  '+p.abbr,'<kbd>'+p.key+'</kbd>')).join('')+'</section>').join('')+'</div>'+
+    hint('一个竖列的鼓点同时击打。标记越大力度越强，橙点表示建议复核。打开改谱后点空白处加鼓，按十六分音符吸附。'+
+    '点鼓点可改力度、鼓件和整组时间。开闭踩镲不能在同一拍同时出现。')+cut+
+    hint('按 W 或选择敲击跟练。用鼓垫或字母键敲齐每一组，可分次完成。Shift 加字母键轻击，空格跳过，Esc 结束。此模式不录音，不评价时差。'),true)
   if(INST.kind==='keys')return dialog('读卷帘谱与钢琴指法',
     '<div class="refCards"><section><h3>卷帘与下落音符</h3>'+hint('每一行是一个琴键，色条越长音越长。上方下落的音符落到琴键时按下。主色是右手，副色是左手。')+'</section><section><h3>手指编号</h3>'+
     PIANO_FINGERS.slice(1).map((f,i)=>line(String(i+1),'<b class="gold">'+f+'</b>')).join('')+'</section></div>'+hint('指法由音高推算，遇到大跳时提前换位，可在改谱中按你的习惯调整。'),true)
@@ -953,16 +1114,17 @@ function noteHelp(){
 function help(){
   const lite=document.documentElement.classList.contains('android')
   dialog('弦境使用指南',
-    '<div class="guideIntro">'+row('importOptions','先挑一段来练','file-music','拖入本地音视频，或在导入菜单中指定起止时间。')+
-    row('noteHelp','看懂六线谱与模拟指板','hand','点击琴弦试听，点和弦看指法图，开启改谱可加音和改品位。')+
-    row('instructions','拆段、循环与听弹','repeat','波形上拖选难句。听弹模式会等你弹对再前进。')+
-    row('update','检查更新','download','当前版本 '+appVersion+(lite?' · 打开 GitHub 发布页查看并下载新版本。':' · 只下载有变化的文件，不用重新下载整个软件。'))+
+    '<div class="guideIntro">'+(lite?row('pick','导入谱子','file-music','选择弦境工程 .fretflow 或 score.json。'):row('importOptions','先挑一段来练','file-music','拖入本地音视频，或在导入菜单中指定起止时间。'))+
+    (drumming()?row('noteHelp','看懂鼓谱与敲击跟练','drum','点击鼓件试听，打开改谱编辑鼓点和力度。'):row('noteHelp','看懂'+INST.sheet,'hand','点击乐器试听，开启改谱可加音或修改音符。'))+
+    row('instructions','拆段、循环与跟练','repeat','在波形上拖选难句。跟练会等你完成这一组再前进。')+
+    row('update','检查更新','download','当前版本 '+appVersion+(lite?' · 打开 GitHub 发布页查看并下载新版本。':' · 下载更新包，核验后只替换有变化的文件。'))+
     (lite?'':row('shortcut','添加到桌面和开始菜单','square-plus','以后不用再进文件夹找「启动弦境.exe」。不安装任何东西。'))+'</div>'+cut+
-    '<div class="helpGrid">'+Object.entries({'Space':'播放 / 暂停 · 听弹时跳过','← →':'逐音试听','↑ ↓':'切换乐句','D':'难句与收藏','S':'从播放线拆段','L':'循环当前乐句','[ ]':'记下 A / B 点','− +':'缩放琴谱','E':'改谱','Ctrl Z / Y':'撤销 / 重做','Ctrl O':'导入音视频','K':'节拍器','W':'听弹跟练','T':'调音器','F':'全屏','M':'静音','Esc':'关闭面板 / 退出全屏'}).map(([key,t])=>line(t,'<kbd>'+key+'</kbd>')).join('')+'</div>'+
-    hint('弦境 FretFlow '+appVersion+' · 吉他、钢琴、小提琴、尤克里里 · 扒谱与跟练默认全程在本机完成，只有你主动使用 AI 校对或检查更新时才联网。'),true)
+    '<div class="helpGrid">'+Object.entries({'Space':'播放 / 暂停 · 跟练时跳过','← →':'逐音试听','↑ ↓':'切换乐句','D':'难句与收藏','S':'从播放线拆段','L':'循环当前乐句','[ ]':'记下 A / B 点','− +':'缩放琴谱','E':'改谱','Ctrl Z / Y':'撤销 / 重做','Ctrl O':lite?'导入工程':'导入音视频','K':'节拍器','W':drumming()?'敲击跟练':'听弹跟练',...(['keys','drums'].includes(INST.kind)?{}:{'T':'调音器'}),'F':'全屏','M':'静音','Esc':'关闭面板 / 退出全屏'}).map(([key,t])=>line(t,'<kbd>'+key+'</kbd>')).join('')+'</div>'+
+    hint('弦境 FretFlow '+appVersion+' · 吉他、钢琴、小提琴、尤克里里、架子鼓 · '+(lite?'支持导入工程，不支持离线自动识别。':'默认在本机完成扒谱和跟练。联网功能仅限可选的 AI 校对与检查更新。')),true)
 }
 function instructions(){
-  dialog('快速练熟一个难句','<ol class="how"><li>用波形定位。拖出一段立即设为循环，按 L 可切回正常播放。</li><li>精确拆段时，先用方向键找准音，再按 S。点击六线谱旁的乐句名，可以改名、合并或循环。</li><li>从 50% 或 75% 速度开始。勾选逐轮提速后，播放每循环一遍提速 5%，最高到原速。</li><li>戴上耳机，开启听弹，弹出提示的目标音。重复的同一个音需要重新拨弦。空格跳过，按 W 暂停，失误位置可单独复练。</li><li>遇到误判先用调音器核对。完整歌曲中吉他不够清楚时，尝试导入吉他独奏片段。</li></ol>'+foot('help','返回指南'))
+  if(drumming())return dialog('循环练鼓',hint('在波形上拖选需要练习的片段，按 L 开关循环。先选鼓身或镲片慢练，切回全鼓组后按 W，依次敲齐每一组。')+foot('help','返回指南'))
+  dialog('快速练熟一个难句','<ol class="how"><li>用波形定位。拖出一段立即设为循环，按 L 可切回正常播放。</li><li>精确拆段时，先用方向键找准音，再按 S。点击谱面旁的乐句名，可以改名、合并或循环。</li><li>从 50% 或 75% 速度开始。勾选逐轮提速后，播放每循环一遍提速 5%，最高到原速。</li><li>戴上耳机，开启听弹，演奏提示的目标音。连续出现相同的音时，需要重新起音。空格跳过，按 W 暂停，失误位置可单独复练。</li><li>遇到误判时，先确认输入设备，减少环境噪声。'+(INST.kind==='keys'?'和弦较难时可先只练右手旋律。':'按 T 可以用调音器核对弦音。')+'</li></ol>'+foot('help','返回指南'))
 }
 
 
@@ -971,16 +1133,18 @@ let openingMic=false,lastHeard=-1,wrongCount=0
 function micFailure(){
   listener.close();waiting=tuner=openingMic=false
   tick()
-  dialog('麦克风未连接','<p>请确认麦克风已接好，并在 Windows 设置的「隐私和安全性 → 麦克风」中允许桌面应用访问。</p>'+
+  const tip=document.documentElement.classList.contains('android')?'请在手机设置中找到「应用 → 弦境 → 权限」，允许在使用应用时访问麦克风。':'请确认麦克风已接好，并在 Windows 设置的「隐私和安全性 → 麦克风」中允许桌面应用访问。'
+  dialog('麦克风未连接','<p>'+tip+'</p>'+
     hint('扬声器、蓝牙耳机或声卡没有可用输入时也会出现此提示。关闭后仍可正常走谱。')+foot('dismiss','知道了'))
 }
 async function tune(){
   if(openingMic)return
+  if(drumming())return
   if(INST.kind==='keys')return toast('钢琴不需要调音器。')
   pause();hide();tuner=true
   dialog(INST.name+'调音器','<div class="tuning"><span id="tuneString">请单独拨响一根弦</span><strong id="tuneName">—</strong><span id="tuneFreq">标准音 A4 · 440 Hz</span><div class="tuneBar"><i></i></div><div class="line muted"><span>偏低</span><span id="tuneDelta">等待声音</span><span>偏高</span></div></div>'+
     '<div class="opts tuningKeys">'+Array.from({length:STRINGS},(_,i)=>STRINGS-i).map(s=>btn('pluckOpen',pitch(OPEN[s]),'','','data-n="'+s+'"')).join('')+'</div>'+
-    hint('取下变调夹。点击音名可听标准音，旋钮请小幅慢转。仅在此窗口打开时使用麦克风。'))
+    hint((INST.kind==='bow'?'':'取下变调夹。')+'点击音名可听标准音，调弦时请小幅慢转。仅在此窗口打开时使用麦克风。'))
   openingMic=true
   try{await listener.open()}catch{if(tuner)micFailure()}finally{openingMic=false}
 }
@@ -994,7 +1158,8 @@ async function listen(){
   if(!track[i]||track[i].t>=b)return toast('选区中没有音符，请扩大循环范围。')
   openingMic=true
   try{
-    if(!await listener.open())return
+    if(!drumming()&&!await listener.open())return
+    padHits.clear()
     waiting=true;player.cycles=0;player.wait=true;listenIndex=i;wrongCount=0;lastHeard=-1;recordedError=-1
     sessionCount=listenErrors=0;mistakes.clear();listener.strict=prefs.strict
     player.seek(track[i].t)
@@ -1004,6 +1169,11 @@ async function listen(){
 function target(){
   const ev=track[listenIndex]
   if(!ev)return
+  if(drumming()){
+    const todo=ev.notes.filter(n=>!padHits.has(n.k))
+    $('#listener').innerHTML='<b>敲 '+padLabel({notes:todo})+'</b><em id="signal">已过 '+sessionCount+' 组</em>'+btn('skip','跳过','step-forward')+btn('endListen','结束','check')
+    return
+  }
   const ps=ev.notes.map(n=>midi(n,doc.capo))
   listener.targets=ps
   const goal=pitch(Math.max(...ps))
@@ -1019,16 +1189,17 @@ function advance(dir=1,skip=false){
     if(player.loop){next=ceilIdx(track,a);player.cycles++}
     else{player.t=doc.duration;stopListen(true);return}
   }
-  listenIndex=next;recordedError=-1;wrongCount=0
-  player.seek(track[next].t)
+  listenIndex=next;recordedError=-1;wrongCount=0;padHits.clear()
+  if(drumming()){player.t=track[next].t;tick()}
+  else player.seek(track[next].t)
 }
 function stopListen(report=false){
   listener.close();waiting=false;player.wait=false;prevIndex=-2;tick()
   if(report){
-    const rows=[...mistakes].slice(0,30).map(k=>row('practiceMiss','第 '+fmtMeasure(doc,track[k].t)+' 小节 · '+fmt(track[k].t,true),'repeat',track[k].notes.map(n=>n.s+' 弦 '+n.f+' 品').join('  '),'data-n="'+k+'"')).join('')
-    dialog('本轮跟练','<div class="session"><div><strong>'+sessionCount+'</strong>已弹对</div><div><strong>'+mistakes.size+'</strong>可复练</div><div><strong>'+player.cycles+'</strong>循环次数</div></div>'+
-      (rows?hint('点击跳过或音高不符的位置，单独循环这里。')+'<div class="scroller">'+rows+'</div>':hint('已停止收音。继续跟练时从播放线附近开始。'))+
-      foot('dismiss','结束',btn('listen','继续跟练','mic')))
+    const rows=[...mistakes].slice(0,30).map(k=>row('practiceMiss','第 '+fmtMeasure(doc,track[k].t)+' 小节 · '+fmt(track[k].t,true),'repeat',track[k].notes.map(n=>drumming()?padName(n):n.k!=null?pitch(n.k):n.s+' 弦 '+n.f+' 品').join('  '),'data-n="'+k+'"')).join('')
+    dialog('本轮跟练','<div class="session"><div><strong>'+sessionCount+'</strong>已完成</div><div><strong>'+mistakes.size+'</strong>可复练</div><div><strong>'+player.cycles+'</strong>循环次数</div></div>'+
+      (rows?hint('点击跳过或出错的位置，单独循环这里。')+'<div class="scroller">'+rows+'</div>':hint(drumming()?'已结束敲击跟练。':'已停止收音。继续跟练时从播放线附近开始。'))+
+      foot('dismiss','结束',btn('listen','继续跟练',drumming()?'drum':'mic')))
   }
 }
 function heard(data,hit){
@@ -1067,20 +1238,21 @@ function heard(data,hit){
     }else wrongCount=0
   }else{signal.textContent='已过 '+sessionCount+' 音';wrongCount=0}
 }
-const TONE={guitar:'#f3cc8d',piano:'#a9c8ff',violin:'#f5ad7d',ukulele:'#8fe3c4'}
-const COVER={piano:5,ukulele:6,violin:7}
-const DESC={guitar:'指弹 · 弹唱 · 单音，三维指板',piano:'双手卷帘谱、下落音符与伴奏织体',violin:'指位谱、简谱与弓法提示',ukulele:'四线谱与弹唱和弦'}
-function srcName(k){return ({demo:INST.kind==='keys'?'示范钢琴':'示范琴',original:'原声',guitar:INST.stem+'分轨',backing:'去'+INST.stem+'伴奏'})[k]||k}
+const TONE={guitar:'#f3cc8d',piano:'#a9c8ff',violin:'#f5ad7d',ukulele:'#8fe3c4',drums:'#ffa18b'}
+const COVER={piano:5,ukulele:6,violin:7,drums:8}
+const DESC={guitar:'指弹 · 弹唱 · 单音，三维指板',piano:'双手卷帘谱、下落音符与伴奏织体',violin:'指位谱、简谱与弓法提示',ukulele:'四线谱与弹唱和弦',drums:'8 件原声鼓镲 · 分轨鼓谱与敲击跟练'}
+function srcName(k){return ({band:'五件合奏',minus:'乐队伴奏',demo:drumming()?'示范鼓组':INST.kind==='keys'?'示范钢琴':'示范琴',original:'原声',guitar:INST.stem+'分轨',backing:'去'+INST.stem+'伴奏'})[k]||k}
 function instrumentPanel(){
   pause()
   dialog('选择乐器','<div class="instGrid">'+ORDER.map(k=>'<button class="instCard'+(k===INST.id?' active':'')+'" data-do="pickInstrument" data-n="'+k+'" style="--tone:'+TONE[k]+'"><span class="glyph">'+icon(k==='guitar'?'guitar':k,24)+'</span><strong>'+esc(INSTRUMENTS[k].name)+'</strong><small>'+esc(DESC[k])+'</small></button>').join('')+'</div>'+
-    hint(id==='demo'||doc.builtin?'切换后打开该乐器的精选练习曲。':'当前曲目会按新乐器的音域与指法重新编排，原录音和识别结果不变，可撤销。'),true)
+    (isPaw(doc)?'<div class="title2">一爪定拍 · 同一位置换声部</div>'+partButtons():'')+
+    hint(id==='demo'||doc.builtin||drumming()?'切换后打开该乐器的精选练习曲。':'切换到架子鼓会打开鼓组精选曲，保留当前谱面。其他乐器按音域与指法重新编排，可撤销。'),true)
 }
 function pickInstrument(b){
   const k=dataKey(b);dismiss()
+  prefs.instrument=k;prefs.importAs=k;prefsSave()
   if(k===INST.id)return
-  prefs.instrument=k;prefsSave()
-  if(id==='demo'||doc.builtin){study(k==='guitar'?3:k,true);return}
+  if(id==='demo'||doc.builtin||k==='drums'||drumming()){study(k==='guitar'?3:k,true);return}
   remember()
   doc.instrument=k
   setInstrument(k)
@@ -1092,6 +1264,7 @@ function pickInstrument(b){
 let aiInfo={configured:false,url:'',model:''},aiJob=0,aiPlan=null
 const AI_SYSTEM='你是资深扒谱编曲老师。输入是自动识谱得到的文字谱面，音名后带 ? 表示置信度低。请根据乐理与常见流行和声，修正调性与和弦进行，并找出 uncertain 列表里明显误识别的音（泛音、衰减尾音、与和弦冲突的孤立短音）。只输出一个 JSON 对象，不要解释：{"key":"调性，如 G 或 Em","chords":[[起始秒,"和弦名"]],"drop":[uncertain 里要删除的序号],"summary":"一句中文说明"}。和弦名只用 C C# D Eb E F F# G Ab A Bb B，可加 m 7 maj7 m7 sus4 sus2 dim add9 后缀；第一个和弦从 0 秒开始，时间递增。'
 function aiPanel(){
+  if(drumming())return toast('鼓谱请对照原声校正鼓件与节拍。')
   pause();send('aiStatus')
   const host=u=>{try{return new URL(u).host}catch{return u}}
   dialog('AI 校对 · 用你自己的密钥',
@@ -1175,7 +1348,7 @@ function aiApply(){
   dismiss();applyMode(mode,true);schedule();toast('已应用 AI 校对 · Ctrl + Z 可撤销')
 }
 // In-app updates. The shell talks to GitHub; the page only shows states.
-let appVersion='2.0.0',updateInfo=null,updateBusy=false
+let appVersion='2.2.0',updateInfo=null,updateBusy=false
 const mb=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(n<10485760?1:0)+' MB'
 function updatePanel(info=updateInfo){
   updateInfo=info
@@ -1241,7 +1414,7 @@ Object.assign(controls,{
   closeQuit:()=>quit(closeRemember()),
   closeToTray:()=>{const remember=closeRemember();if(progress&&priorJob)showJob();else dismiss();send('tray',{remember})},
   minimize:()=>send('minimize'),maximize:()=>send('maximize'),close:()=>send('close'),full:()=>send('full'),
-  instrument:instrumentPanel,pickInstrument,importAs:b=>{prefs.importAs=dataKey(b);prefsSave();openImport()},
+  instrument:instrumentPanel,pickInstrument,partStudy:b=>switchPart(dataKey(b)),importAs:b=>{prefs.importAs=dataKey(b);prefsSave();openImport()},
   ai:aiPanel,aiSave:()=>aiSave(),aiRun,aiApply,aiClear:()=>{send('aiClear');aiInfo={configured:false,url:'',model:''};aiPanel()},aiCancel:()=>{aiJob++;send('aiCancel');dismiss()},
   update:()=>{if(!updateBusy&&updateInfo?.state!=='ready'){send('updateCheck');updatePanel({state:'checking'})}else updatePanel()},
   updateCheck:()=>{send('updateCheck');updatePanel({state:'checking'})},updateDownload:()=>{send('updateDownload');updatePanel({state:'progress',percent:0})},
@@ -1267,13 +1440,13 @@ Object.assign(controls,{
   switchSource:async b=>{hide();await player.setSource(dataKey(b))},
   tone:b=>{prefs.tone=player.tone=dataKey(b);prefs.tones[INST.id]=player.tone;prefsSave();hide();player.prepare().catch(()=>warn('加载示范音色失败。'))},
   mute:()=>{if(player.level){unmuted=player.level;setVolume(0)}else setVolume(unmuted)},
-  chord:chordPanel,nextChord:()=>{const next=doc.chords[currentChord()+1];if(next)seek(next.t)},pattern,
+  chord:chordPanel,nextChord:()=>{if(drumming())return step(1);const next=doc.chords[currentChord()+1];if(next)seek(next.t)},pattern,
   setPattern:b=>{remember();doc.pattern=dataKey(b);hide();changeGrid()},
   hearChord:()=>player.preview({tech:INST.kind==='fret'?'↓':'',notes:INST.kind==='bow'?chordTones(val('chName')).pcs.map((p,i)=>({s:1,f:0,k:60+p+(p<5?12:0),d:1})):shape(val('chName'),doc.easy).map(n=>({...n,d:1.3}))}),saveChord:()=>saveChord(),insertChord:()=>saveChord(true),
   removeChord:()=>{remember();doc.chords.splice(currentChord(),1);hide();changeGrid()},
   view:viewPanel,label:b=>{prefs.label=dataKey(b);prefsSave();render();popAgain(viewPanel,by('view'))},
   smaller:()=>zoom(-.15),larger:()=>zoom(.15),resetZoom:()=>zoom(0),
-  edit:()=>{pause();hide();editing=!editing;render()},saveNote,deleteNote,review,audition,
+  edit:()=>{pause();hide();if(!editing)editDrums();editing=!editing;render()},saveNote,deleteNote,review,audition,
   previewNote:()=>{stopRef();const e=readNote();if(e)player.preview(e)},
   reviewNext:()=>{if(saveNote())review()},
   samePitch:b=>{
@@ -1285,7 +1458,7 @@ Object.assign(controls,{
   },
   snap:()=>{const grid=15/doc.bpm,t=parseTime(val('noteStart'));$('#noteStart').value=fmt(clamp(doc.offset+Math.round((t-doc.offset)/grid)*grid,0,doc.duration-.01),true)},
   undo:()=>history(undoStack,redoStack),redo:()=>history(redoStack,undoStack),
-  warning:()=>dialog('参考编配',hint(doc.warning)+foot('dismiss','知道了')),
+  warning:()=>dialog(drumming()?'鼓谱初稿':'参考编配',hint(doc.warning||'根据起音与频谱估计底鼓、军鼓和镲片。请对照原声核对重叠鼓点，通鼓和镲片种类可在改谱中手动调整。')+foot('dismiss','知道了')),
   listen,tune,endListen:()=>stopListen(true),skip:()=>advance(1,true),pluckOpen:b=>player.preview({notes:[{s:dataN(b),f:-doc.capo}]}),
   practiceMiss:b=>{const k=dataN(b);dismiss();const e=track[k];setLoop(Math.max(0,e.t-.16),Math.min(doc.duration,e.t+120/doc.bpm))},
   coach,practiceSection:b=>{dismiss();const [a,z]=segRange(dataN(b));setLoop(a,z);player.setSpeed(.75);player.start()},
@@ -1415,6 +1588,10 @@ document.addEventListener('keydown',e=>{
   }
   if(modal.open||!doc||form&&e.target.type!=='range')return
   if(e.altKey)return
+  if(drumming()&&!ctrl&&!e.isComposing&&!form){
+    const pad=DRUMS.find(p=>e.code==='Key'+p.key)
+    if(pad){e.preventDefault();if(!e.repeat)strike(pad.k,e.shiftKey?.49:.92);return}
+  }
   if(e.code==='Space'&&e.target.matches('button:focus-visible')&&e.target.closest('#float'))return
   const action=ctrl?({o:'pick',z:e.shiftKey?'redo':'undo',y:'redo',s:'export'})[key]:
     ({' ':'play',arrowleft:'prev',arrowright:'next',k:'metronome',w:'listen',l:'loop',f:'full',f11:'full',

@@ -1,4 +1,4 @@
-"""Offline transcription for guitar, piano, violin and ukulele. No network calls, no source-file writes."""
+"""Offline transcription for guitar, piano, violin, ukulele and drums. No network calls, no source-file writes."""
 import argparse
 import json
 import math
@@ -31,6 +31,7 @@ NAMES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B']
 MAX_SECONDS = 1200
 # Pitch range, HTDemucs 6-stem index (drums, bass, other, vocals, guitar, piano) and label.
 INSTRUMENTS = {
+    'drums': (36, 51, 0, '鼓组'),
     'guitar': (40, 88, 4, '吉他'),
     'ukulele': (55, 88, 4, '尤克里里'),
     'violin': (55, 100, 2, '小提琴'),
@@ -71,13 +72,13 @@ def decode(path, dest, start=0, end=0):
         raise InputError('单次可分析 20 分钟。请在导入设置里指定要练的起止时间。')
     audio = np.memmap(dest, 'float32', mode='r', shape=(frames,2))
     if not np.isfinite(np.max(audio)) or max(abs(float(audio.min())),float(audio.max())) < .0001:
-        raise InputError('音轨几乎是静音，请换一段有清晰吉他声的录音。')
+        raise InputError('音轨几乎是静音，请换一段有清晰乐器声的录音。')
     return audio
 
 
 def encode(arr, path):
     proc = subprocess.Popen([FFMPEG,'-nostdin','-hide_banner','-loglevel','error','-y',
-        '-f','f32le','-ar','44100','-ac','2','-i','pipe:0','-c:a','libmp3lame','-b:a','192k',
+        '-f','f32le','-ar','44100','-ac','2','-i','pipe:0','-threads','1','-c:a','libmp3lame','-b:a','192k',
         '-write_xing','1',str(path)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     try:
@@ -92,7 +93,8 @@ def encode(arr, path):
 def model(name, threads):
     opts = ort.SessionOptions()
     opts.log_severity_level = 3
-    opts.intra_op_num_threads = max(1, min(threads, (os.cpu_count() or 4) - 1))
+    limit = int(os.environ.get('FRETFLOW_CPU_THREADS', '6'))
+    opts.intra_op_num_threads = max(1, min(limit, threads, (os.cpu_count() or 4) - 1))
     opts.inter_op_num_threads = 1
     opts.add_session_config_entry('session.intra_op.allow_spinning','0')
     return ort.InferenceSession(str(ROOT/'models'/name),opts,providers=['CPUExecutionProvider'])
@@ -127,7 +129,7 @@ def separate(audio, folder, stem=4, label='吉他'):
         base += float(np.sum(x**2))
     db = 10 * math.log10((energy+1e-10)/(base+1e-10))
     progress(69,f'准备{label}独听与伴奏')
-    # A/B comparison and a guitar-minus monitor are always time aligned.
+    # The isolated instrument and its backing share the original timeline.
     backing = np.memmap(folder/'backing.pcm',mode='w+',dtype='float32',shape=(n,2))
     for a in range(0,n,RATE*10):
         sl = slice(a,a+RATE*10)
@@ -149,6 +151,81 @@ def mono22(audio):
     y = np.convolve(x,(taps/taps.sum()).astype('float32'),mode='same')[::2].copy()
     y *= min(30., .91 / max(.0001,float(y.max()),abs(float(y.min()))))
     return y
+
+
+def drum_events(x):
+    """Find unquantized attacks in overlapping low, snare and metal bands.
+
+    Estimate energy changes at 5 ms intervals in short batches. A local mean
+    suppresses decaying cymbals and a relative floor rejects quiet stem bleed.
+    The three voices are independent so a kick and hat may start together.
+    """
+    hop, size = 110, 1024
+    hz = PITCH_RATE / hop
+    window = np.hanning(size).astype('float32')
+    frames = np.lib.stride_tricks.sliding_window_view(
+        np.pad(x,(size//2,size//2)),size)[::hop]
+    # Kick body, snare body, rattle, upper cymbal wash.
+    edges = [1,6,16,52,182,294,476]
+    bands = np.empty((len(frames),len(edges)-1),dtype='float32')
+    bass = np.empty((len(frames),6),dtype='float32')
+    for a in range(0,len(frames),512):
+        mag = np.abs(np.fft.rfft(frames[a:a+512]*window,axis=1))
+        bass[a:a+512] = mag[:,1:7]
+        bands[a:a+512] = np.column_stack([
+            np.linalg.norm(mag[:,lo:hi],axis=1) for lo,hi in zip(edges,edges[1:])])
+    # Compare with the preceding ~25 ms instead of the preceding frame only.
+    rise = np.maximum(bands - np.pad(bands,((5,0),(0,0)))[:-5],0)
+    low,body,mid,snap,air,top = rise.T
+    envelopes = np.stack((low, np.sqrt((body+mid)*(mid+snap)), top+.32*air),axis=1)
+    peaks = np.maximum(np.percentile(envelopes,99.5,axis=0),envelopes.max(axis=0)*.26)
+    scale = np.maximum(peaks,.008 * bands.max()+1e-6)
+    floor = np.convolve(np.ones(35)/35,np.ones(5)/5)
+    candidates = []
+    for j,key in enumerate([36,38,42]):
+        env = envelopes[:,j] / scale[j]
+        local = np.convolve(env,floor,mode='same')
+        threshold = np.maximum([.105,.095,.085][j],local*1.55+.018)
+        for k in np.flatnonzero((env>threshold)&(env>=np.r_[0,env[:-1]])&(env>np.r_[env[1:],0])):
+            # A snare or tom can trigger multiple detectors. Reject spill in
+            # adjacent bands, independently of other attacks in the same bar.
+            region = slice(max(0,k-3),k+4)
+            lo,bo,mi,sn,hi,to = rise[region].max(axis=0)
+            if key==36 and lo < max(bo*.66,mi*.78,sn*.65,to*.70):continue
+            if key==38 and (mi+sn < .245*lo or bo+mi < .62*to or mi < sn*.23
+                            or (bo < mi*.4 and hi+to > mi)):continue
+            if key==42 and to < max(.024*lo,.09*bo,.14*mi,.28*sn,.63*hi):continue
+            candidates.append((int(k),key,float(env[k])))
+    occupied = set()
+    keep = []
+    for k,key,strength in sorted(candidates,key=lambda h:-h[2]):
+        if any((i,key) in occupied for i in range(k-10,k+11)):continue
+        occupied.add((k,key))
+        keep.append((k,key,strength))
+    events = []
+    for i,key,strength in sorted(keep):
+        t = max(0,(i-1)/hz)
+        if not events or t-events[-1]['t']>.035:
+            events.append({'t':round(t,4),'notes':[]})
+        velocity = round(min(1,.2+.73*strength**.65),2)
+        events[-1]['notes'].append({'k':key,'v':velocity,'d':.1,'c':round(min(.92,.37+strength*.62),2)})
+    for e in events:
+        # A resonant drum with a pitched decay, little hiss and a second
+        # strong band is usually a tom. Do not create an extra kick/snare.
+        i = round(e['t']*hz)+1
+        lo,bo,mi,sn,hi,to = rise[max(0,i-4):i+5].max(axis=0)
+        # A simultaneous snare and kick also excite both lower bands,
+        # but the snare wires retain a pronounced high-frequency attack.
+        wash = bands[i+4:i+14,4:]
+        if (bo*.71<lo<bo*2.7 and mi+sn<lo*.65 and hi+to<lo*.104
+                and wash.size and wash.mean()<lo*.055
+                and any(n['k'] in (36,38) for n in e['notes'])):
+            head = max((n for n in e['notes'] if n['k']!=42),key=lambda n:n['v'])
+            head['k'] = 48 if bass[i-1:i+7].mean(axis=0).argmax()>=3 else 41
+            head['c'] = min(.64,head['c'])
+            e['notes'] = [head]+[n for n in e['notes'] if n['k']==42]
+        e['notes'].sort(key=lambda n:n['k'])
+    return events
 
 
 def activations(x, from_p=15):
@@ -389,23 +466,39 @@ def analyze(src,folder,mode,start=0,end=0,instrument='guitar'):
         signal=mono22(audio)
     base=mono22(audio) if use_stem else signal
     del audio
-    frames,onsets=activations(signal,72 if use_stem else 10)
-    notes=extract_notes(frames,onsets,low=low,high=high)
-    if use_stem and not warning and len(notes)<max(2,duration*.18):
-        warning=f'未识别到足够的{label}音，已从原声生成参考编配。'
-        frames,onsets=activations(base,88)
+    if instrument=='drums':
+        progress(73,'寻找底鼓、军鼓和镲片的起音')
+        events=drum_events(signal)
+        if use_stem and not warning and len(events)<max(2,duration*.18):
+            warning='鼓组分轨的击打较少，已从原声估计鼓点，请试听核对。'
+            events=drum_events(base)
+            signal=base
+        if not events:
+            raise InputError('没有检测到清晰的鼓点，请换用鼓声更明显的片段。')
+        notes=[[e['t'],n['k'],n['c'],n['d']] for e in events for n in e['notes']]
+        progress(90,'对齐鼓点与节拍')
+        bpm,offset=tempo(signal,notes)
+        # Version 1 reserves a chord/key even for an unpitched score.
+        chords,key=[{'t':0,'name':'C','c':1}],'C'
+    else:
+        frames,onsets=activations(signal,72 if use_stem else 10)
         notes=extract_notes(frames,onsets,low=low,high=high)
-    if not notes:
-        raise InputError(f'没有检测到可用的{label}音。请换用有清晰旋律的片段，或选择「清晰独奏」再试。')
-    progress(90,'对齐节拍，分析和弦')
-    bpm,offset=tempo(base,notes)
-    chords,key=harmony(frames,notes,duration,bpm,offset)
+        if use_stem and not warning and len(notes)<max(2,duration*.18):
+            warning=f'未识别到足够的{label}音，已从原声生成参考编配。'
+            frames,onsets=activations(base,88)
+            notes=extract_notes(frames,onsets,low=low,high=high)
+        if not notes:
+            raise InputError(f'没有检测到可用的{label}音。请换用有清晰旋律的片段，或选择「清晰独奏」再试。')
+        progress(90,'对齐节拍，分析和弦')
+        bpm,offset=tempo(base,notes)
+        chords,key=harmony(frames,notes,duration,bpm,offset)
     progress(96,'寻找乐句边界')
     wave=[round(float(v),4) for v in np.abs(base[:len(base)//1800*1800].reshape(1800,-1)).max(axis=1)]
     user_data={'version':1,'title':src.stem,'duration':round(duration,5),'bpm':bpm,
                'offset':offset,'meter':4,'key':key,'capo':0,'wave':wave,
                'notes':notes,'chords':chords,'segments':sections(notes,chords,duration,bpm,offset),
                'stem':use_stem,'sourceStart':start,'stemDb':round(db,1),'warning':warning}
+    if instrument=='drums': user_data.update(score=events,draft=True,practiceMode='kit')
     if instrument!='guitar': user_data['instrument']=instrument
     (folder/'score.json').write_text(json.dumps(user_data,ensure_ascii=False,separators=(',',':')),encoding='utf8')
     progress(100,'琴谱已就绪')

@@ -1,5 +1,6 @@
 import {INST,OPEN,STRINGS,FRETS,clamp,isBlack,pitch,midi} from './music.js'
 
+import {paintKit,pickPad,drawKit} from './kit.js'
 // A light 2D stage for ukulele, violin and piano. Static wood, keys and
 // strings are painted once per resize into a cached layer; each frame only
 // draws markers, so playback costs a few hundred canvas calls.
@@ -36,6 +37,7 @@ export class Board{
   show(on){this.canvas.hidden=!on;if(on){this.el.dataset.render='board';this.resize()}}
   configure(doc,track){
     this.doc=doc;this.track=track||[]
+    if(this.id!==INST.id){this.struck.clear();this.hover=null}
     this.kind=INST.kind;this.id=INST.id
     if(this.kind==='keys'){
       const ps=(doc?.notes||[]).map(n=>n[1])
@@ -55,7 +57,7 @@ export class Board{
     this.g.setTransform(dpr,0,0,dpr,0,0)
     const lg=this.layer.getContext('2d');lg.setTransform(dpr,0,0,dpr,0,0);lg.clearRect(0,0,this.w,this.h)
     this.accent=css('--gold','#f3cc8d');this.accent2=css('--aqua','#88d9cc')
-    if(this.kind==='keys')this.paintKeys(lg);else this.paintNeck(lg)
+    if(this.kind==='drums')paintKit(this,lg);else if(this.kind==='keys')this.paintKeys(lg);else this.paintNeck(lg)
     this.request()
   }
   // ---------- stringed instruments ----------
@@ -235,7 +237,7 @@ export class Board{
     const g=this.g
     g.clearRect(0,0,this.w,this.h)
     g.drawImage(this.layer,0,0,this.w,this.h)
-    if(this.kind==='keys')this.drawKeys(g);else this.drawStrings(g,now)
+    if(this.kind==='drums')drawKit(this,g,now);else if(this.kind==='keys')this.drawKeys(g);else this.drawStrings(g,now)
     if(now<this.liveUntil)this.request()
   }
   marker(g,x,y,r,label,type){
@@ -373,7 +375,8 @@ export class Board{
     const G=this.geo;if(!G)return
     const b=this.canvas.getBoundingClientRect(),mx=e.clientX-b.left,my=e.clientY-b.top
     let hit=null
-    if(this.kind==='keys'){
+    if(this.kind==='drums')hit=pickPad(G.pads,mx,my)
+    else if(this.kind==='keys'){
       if(my>=G.ky){
         const entries=Object.entries(G.kx)
         const black=entries.find(([,k])=>k.black&&my<G.ky+G.kh*.62&&mx>=k.x&&mx<=k.x+k.w)

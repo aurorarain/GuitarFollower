@@ -73,6 +73,7 @@ static class Launch {
             string[] required={
                 "Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll",
                 @"web\index.html",@"web\startup.js",@"web\assets\midnight.glb",@"engine\analyze.py",
+                @"web\drums.js",@"web\kit.js",@"web\paw.js",@"web\assets\drums\36.mp3",
                 @"models\notes.onnx",@"models\guitar.onnx",@"runtime\python.exe",@"bin\ffmpeg.exe"
             };
             foreach(var name in required){

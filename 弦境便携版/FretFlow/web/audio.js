@@ -1,4 +1,6 @@
 import {clamp,midi,ceilIdx,round,pitch} from './music.js'
+import {DRUMS,DRUM,HATS} from './drums.js'
+import {partGain} from './paw.js'
 const mixFile={original:'original.mp3',guitar:'guitar.mp3',backing:'backing.mp3'}
 export const sources={demo:'示范琴',original:'原声',guitar:'吉他分轨',backing:'去吉他伴奏'}
 const hz=p=>440*2**((p-69)/12)
@@ -6,6 +8,7 @@ const hz=p=>440*2**((p-69)/12)
 // violin banks hold the listed keys. The ukulele borrows the nylon bank.
 const even=Array.from({length:25},(_,i)=>40+i*2)
 export const BANKS={
+  drums:{dir:'drums',keys:DRUMS.map(p=>p.k),shape:'drums',sustain:4},
   steel:{dir:'steel',keys:even,sustain:4.4,shape:'pluck'},nylon:{dir:'nylon',keys:even,sustain:4.4,shape:'pluck'},
   uke:{dir:'nylon',keys:even,sustain:2.6,shape:'pluck',gain:.92},
   piano:{dir:'piano',keys:[36,38,40,41,43,45,47,48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74,76,77,79,81,83,84,86,88,89,91,93,95,96],sustain:4.6,shape:'piano',gain:.82},
@@ -58,18 +61,26 @@ export class Player{
     if(ctx.state==='suspended')await ctx.resume()
     return ctx
   }
-  loadSample(p){
-    const key=bankOf(this.tone).dir+'/'+nearest(p,this.tone)
+  loadSample(p,v=1,tone=this.tone){
+    const key=bankOf(tone).dir+'/'+nearest(p,tone)+(tone==='drums'&&v<.72?'-m':'')
     if(!this.bank.has(key)){
       const promise=fetch('./assets/'+key+'.mp3').then(r=>r.arrayBuffer()).then(data=>this.ctx.decodeAudioData(data))
+        .catch(e=>{this.bank.delete(key);throw e})
       this.bank.set(key,promise)
     }
     return this.bank.get(key)
   }
-  async prepare(){
+  get sampled(){return ['demo','band','minus'].includes(this.source)}
+  async preparePart(tone,track,inst){
+    if(tone==='drums')return Promise.all(DRUMS.flatMap(({k})=>[this.loadSample(k,1,tone),this.loadSample(k,.5,tone)]))
     const ps=new Set()
-    for(const e of this.track)for(const n of e.notes)ps.add(midi(n,this.doc.capo))
-    await Promise.all([...ps].map(p=>this.loadSample(p)))
+    for(const e of track)for(const n of e.notes)ps.add(inst?n.k??inst.open[n.s]+n.f:midi(n,this.doc.capo))
+    await Promise.all([...ps].map(p=>this.loadSample(p,1,tone)))
+  }
+  async prepare(){
+    const jobs=[this.preparePart(this.tone,this.track)]
+    if(this.sampled&&this.source!=='demo')for(const part of this.band||[])jobs.push(this.preparePart(part.inst.tone,part.track,part.inst))
+    await Promise.all(jobs)
   }
   bind(doc,track,id){
     this.stop()
@@ -77,14 +88,14 @@ export class Player{
     this.trackGen++
     this.native.removeAttribute('src');this.native.load()
     if(this.blob)URL.revokeObjectURL(this.blob)
-    this.blob=null;this.source='demo'
+    this.blob=null;this.source='demo';this.band=[]
   }
   async setSource(name){
     if(this.source===name)return
     const resume=this.playing
     this.stop()
     const gen=++this.trackGen
-    if(name==='demo'){
+    if(name==='demo'||this.band.length&&['band','minus'].includes(name)){
       this.source=name
     }else{
       const r=await fetch('https://audio.fretflow.local/'+this.id+'/'+mixFile[name])
@@ -108,17 +119,43 @@ export class Player{
     for(const source of this.voices){
       try{source.stop()}catch{}
     }
-    this.voices.clear();this.ringing.clear()
+    this.voices.clear();this.ringing.clear();this.hats=[]
   }
-  async note(p,when=0,len=1.4,gain=.9,gen=this.playGen,string=0,tech=''){
+  async hit(n,when,gain=1){
+    const ctx=this.ctx,gen=this.playGen,v=n.v??.85
+    if(ctx.state==='suspended')ctx.resume()
+    let buf
+    try{buf=await this.loadSample(n.k,v,'drums')}catch{if(gen===this.playGen)this.fail('未能加载鼓组音色，请检查安装包。');return}
+    if(gen!==this.playGen)return
+    const at=Math.max(when,ctx.currentTime),osc=ctx.createBufferSource(),vol=ctx.createGain()
+    osc.buffer=buf
+    vol.gain.setValueAtTime(gain*(.12+.98*v)*(this.band?.length&&DRUM[n.k].metal?1.32:1),at)
+    osc.connect(vol).connect(this.master)
+    this.voice(osc,vol);osc.start(at)
+    if(HATS.includes(n.k)){
+      // Keep scheduled future hats intact when a player taps along by hand.
+      for(const hit of this.hats||[]){
+        if(hit.at<=at&&hit.end>at){
+          hit.vol.gain.setTargetAtTime(.0001,at,.008)
+          hit.osc.stop(at+.046);hit.end=at
+        }
+      }
+      this.hats=(this.hats||[]).filter(h=>h.end>ctx.currentTime)
+      const end=this.hats.reduce((t,h)=>h.at>at?Math.min(t,h.at):t,at+buf.duration)
+      if(end<at+buf.duration){vol.gain.setTargetAtTime(.0001,end,.008);osc.stop(end+.046)}
+      this.hats.push({osc,vol,at,end})
+    }
+  }
+  async note(p,when=0,len=1.4,gain=.9,gen=this.playGen,string=0,tech='',tone=this.tone){
     const ctx=this.ctx
     if(ctx.state==='suspended')ctx.resume()
-    const bank=bankOf(this.tone)
-    const buf=await this.loadSample(p)
+    const bank=bankOf(tone)
+    const buf=await this.loadSample(p,1,tone)
     if(gen!==this.playGen)return
     const osc=ctx.createBufferSource(),vol=ctx.createGain()
-    osc.buffer=buf;osc.playbackRate.value=2**((p-nearest(p,this.tone))/12)
+    osc.buffer=buf;osc.playbackRate.value=2**((p-nearest(p,tone))/12)
     gain*=bank.gain||1
+    const offset=this.band?.length?({piano:.026,bow:.027,pluck:.006}[bank.shape]||0):0
     const at=Math.max(when,ctx.currentTime),sustain=clamp(len,.08,bank.sustain)
     if(string){
       const last=this.ringing.get(string)
@@ -137,14 +174,14 @@ export class Player{
       vol.gain.exponentialRampToValueAtTime(.0001,at+sustain+.16)
       if(sustain>.42)for(let i=0;i<Math.floor((sustain-.3)*11);i++)osc.detune.linearRampToValueAtTime(i%2?11:-11,at+.3+i/11)
       osc.connect(vol);vol.connect(this.master);vol.connect(this.room)
-      this.voice(osc,vol);osc.start(at);osc.stop(at+sustain+.2);return
+      this.voice(osc,vol);osc.start(at,offset);osc.stop(at+sustain+.2);return
     }
     if(bank.shape==='piano'){
       vol.gain.setValueAtTime(gain,at)
       vol.gain.setTargetAtTime(gain*.55,at+.05,.9)
       vol.gain.setTargetAtTime(.0001,at+Math.max(.12,sustain),.11)
       osc.connect(vol);vol.connect(this.master);vol.connect(this.room)
-      this.voice(osc,vol);osc.start(at);osc.stop(at+sustain+.7);return
+      this.voice(osc,vol);osc.start(at,offset);osc.stop(at+sustain+.7);return
     }
     if(tech==='~'){
       const depth=12
@@ -156,18 +193,22 @@ export class Player{
     vol.gain.setValueAtTime(gain,at+sustain*.78)
     vol.gain.exponentialRampToValueAtTime(.0001,at+sustain+.076)
     osc.connect(vol);vol.connect(this.master);vol.connect(this.room)
-    this.voice(osc,vol);osc.start(at);osc.stop(at+sustain+.15)
+    this.voice(osc,vol);osc.start(at,offset);osc.stop(at+sustain+.15)
   }
-  preview(event,at=0,gain=1){
+  preview(event,at=0,gain=1,inst=null){
+    const tone=inst?.tone??this.tone
     if(!event)return
-    let when=at||this.ctx.currentTime+.006
+    const when=at||this.ctx.currentTime+.006
+    if(tone==='drums'){for(const n of event.notes)this.hit(n,when,gain);return}
     const sweep=event.tech==='↑'||event.tech==='↓'
     const ns=sweep?event.notes.slice().sort((a,b)=>event.tech==='↑'?a.s-b.s:b.s-a.s):event.notes
     const energy=gain*1.7/Math.sqrt(Math.max(1,ns.length*.7))
     ns.forEach((n,j)=>{
       let len=event.tech==='×'?.078:(n.d||1.15)/this.speed
       const strength=event.tech==='H'||event.tech==='P'?.76:1
-      this.note(midi(n,this.doc.capo),when+j*(sweep?.014:.003),len,energy*(n.s>=5||n.h==='L'?.91:1)*strength*(n.v??1),this.playGen,n.s??(n.k+200),event.tech)
+      const p=inst?n.k??inst.open[n.s]+n.f:midi(n,this.doc.capo)
+      const voice=(inst?.id||this.doc.instrument||'guitar')+':'+(n.s??n.k)
+      this.note(p,when+j*(sweep?.014:.003),len,energy*(n.s>=5||n.h==='L'?.91:1)*strength*(n.v??1),this.playGen,voice,event.tech,tone)
     })
   }
   tickSound(at,accent=false){
@@ -181,6 +222,7 @@ export class Player{
   sync(){
     this.anchor=this.t;this.began=this.ctx.currentTime
     this.upcoming=ceilIdx(this.track,this.t-.016)
+    for(const part of this.band||[])part.next=ceilIdx(part.track,this.t-.016)
     this.nextBeat=Math.max(0,Math.ceil((this.t-this.doc.offset-.014)*this.doc.bpm/60))
   }
   setSpeed(v){
@@ -192,7 +234,7 @@ export class Player{
   seek(t){
     this.t=clamp(t,0,this.doc.duration)
     this.mute()
-    if(this.source!=='demo')this.native.currentTime=this.t
+    if(!this.sampled)this.native.currentTime=this.t
     if(this.playing)this.sync()
     this.changed()
   }
@@ -205,9 +247,9 @@ export class Player{
     this.playing=true
     try{
       await this.wake()
-      if(this.source==='demo'||this.guide)await this.prepare()
+      if(this.sampled||this.guide)await this.prepare()
       if(gen!==this.playGen)return
-      if(this.source!=='demo'){
+      if(!this.sampled){
         this.native.currentTime=this.t
         this.native.playbackRate=this.speed
         await this.native.play()
@@ -225,19 +267,27 @@ export class Player{
     if(gen!==this.playGen||!this.playing||this.wait)return
     const ctx=this.ctx, doc=this.doc
     const [a,b]=this.bounds()
-    this.t=this.source==='demo'?this.anchor+(ctx.currentTime-this.began)*this.speed:this.native.currentTime
-    if(this.t>=b-.002||this.source!=='demo'&&this.native.ended){
+    this.t=this.sampled?this.anchor+(ctx.currentTime-this.began)*this.speed:this.native.currentTime
+    if(this.t>=b-.002||!this.sampled&&this.native.ended){
       if(!this.loop){this.stop();this.seek(doc.duration);return}
       this.cycles++
       this.seek(a)
       if(this.ramp&&this.speed<1)this.setSpeed(Math.min(1,round(this.speed+.05)))
-      if(this.source!=='demo'&&this.native.paused)this.native.play().catch(()=>this.stop())
+      if(!this.sampled&&this.native.paused)this.native.play().catch(()=>this.stop())
     }
     const until=Math.min(b-.0001,this.t+(document.hidden?1.2:.083)*this.speed)
-    if(this.source==='demo'||this.guide>0){
+    if(this.sampled&&this.source!=='demo'){
+      for(const part of this.band){
+        while(part.next<part.track.length&&part.track[part.next].t<=until){
+          const e=part.track[part.next++]
+          if(e.t>this.t-.115)this.preview(e,ctx.currentTime+(e.t-this.t)/this.speed,partGain[part.inst.id],part.inst)
+        }
+      }
+    }
+    if(this.source!=='minus'&&(this.sampled||this.guide>0)){
       while(this.upcoming<this.track.length&&this.track[this.upcoming].t<=until){
         const e=this.track[this.upcoming++]
-        if(e.t>this.t-.115) this.preview(e,ctx.currentTime+(e.t-this.t)/this.speed,this.source==='demo'?1:this.guide)
+        if(e.t>this.t-.115) this.preview(e,ctx.currentTime+(e.t-this.t)/this.speed,this.sampled?(this.source==='band'?partGain[this.doc.instrument]:1):this.guide)
       }
     }
     if(this.click){

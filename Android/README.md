@@ -1,22 +1,24 @@
-# 弦境 FretFlow · 安卓精简版
+# 弦境 FretFlow 2.2.0 · 安卓精简版
 
-电脑版的网页界面（`弦境便携版/FretFlow/web`）原样打包进一个全屏 WebView。`web-android/android.js` 用同一套 `chrome.webview` 消息协议代替电脑版的 C# 外壳：
+使用 Windows 版同一套乐器、播放器、曲库和谱面代码。手机竖屏将工具栏与播放控件分行。打开曲库里的《一爪定拍》可选五个声部，切换五件合奏、留出当前声部的乐队伴奏和独奏示范。鼓垫跟练无需麦克风。
 
-- 曲库存在 IndexedDB；导入弦境工程 `.fretflow`（含原声、分轨、伴奏）或 `score.json`；录音通过页面内对 `https://audio.fretflow.local/` 的 fetch 代理从 IndexedDB 读取。
-- 导出交给原生层 `FretFlowAndroid` 保存到「下载/弦境」；PDF 走系统打印。
-- 不含离线自动识别（音频扒谱）、AI 校对和软件内更新；选择音频或视频时弹出说明。「检查更新」通过原生层 `openUrl` 用系统浏览器打开 GitHub 发布页，应用本身不联网。
-- 原生层只从 APK 内读取页面，拦截并拒绝所有外部请求。
-- 支持分屏和小窗缩放：`resizeableActivity`，原生层把真实窗口尺寸传给页面重新计算 viewport。
-- 播放时退到后台（或锁屏），`PlaybackService` 前台服务让播放继续，通知栏可暂停。
+- 支持导入 `.fretflow` 和 `score.json`，验证工程内容和 ZIP 校验值。曲库与音轨保存在 IndexedDB。页面拦截对录音虚拟地址的请求，直接读取本地数据。
+- 导出文件保存到「下载/弦境」，PDF 调用系统打印。分屏、小窗由原生层传递可用尺寸，后台播放由 PlaybackService 管理。
+- **不支持离线自动识别或 AI 校对**。如需处理音频，请先在 Windows 版导出工程。用户需要时，后续会评估在线 AI 识别。练习内容随包提供，「检查更新」通过外部浏览器打开 GitHub 发布页，手动下载更新。
 
 ## 构建
 
-不用 Gradle，`build.py` 依次调用 aapt2、javac、d8、zipalign、apksigner：
+在 Windows 上准备 Python、Pillow、Temurin JDK 17、Android Build Tools 34 和 platform android-34。运行 `python -B -X utf8 Android/build.py`。脚本依次调用 aapt2、javac、d8、zipalign 与 apksigner，无需 Gradle。
 
-- JDK 17（Temurin）、build-tools 34、platform android-34，路径写在 `build.py` 顶部。
-- 签名密钥不在仓库里。以后的版本必须用同一把密钥签名，否则用户无法覆盖安装。
-- 网页来自电脑版目录，构建时在 `index.html` 里插入 `android.css` 和 `android.js`。
+- `FRETFLOW_ANDROID_TOOLS` 下放置 `jdk/<JDK目录>/bin`、`bt/android-14`、`pf/android-34/android.jar`。
+- `FRETFLOW_ANDROID_WORK` 指向独立构建目录，输出为 `out/FretFlow-Lite.apk`。脚本会清空这个目录下的 build 子目录。
+- `FRETFLOW_KEYS` 指向已有的私有签名目录。密钥及其口令不入库，覆盖安装必须沿用同一证书。当前包名为 `com.fretflow.lite`，versionCode 3，minSdk 24，targetSdk 34。
+- APK 与安装说明、第三方许可一起打包为 `FretFlow-2.2.0-Android-Lite.zip`，与 Windows 便携包放在同一个 Release 中。
 
-## 测试
+## 验证
 
-`test/selftest.html` 在电脑浏览器里验证导入、曲库、归档、保存、续开上次曲目、zip 往返和音频拒收；`test/cdp.mjs` 是一个用 Edge 调试端口驱动页面和截图的小脚本。需要自备一个 `ready.fretflow`（带原声）和 `small.fretflow` 放在 `test/` 下，用 `python -m http.server` 提供。真机未实测。
+```powershell
+python -B -X utf8 Android/test/mobile.py <签名APK> <带原声和分轨的工程> <五份分谱所在目录> <测试输出目录>
+```
+
+测试脚本从 APK 解出实际页面，使用独立的无头 Edge 和 Node.js 驱动测试，退出后清理临时配置。2.2.0 的 [41 项检查](../Project/checks/android.json) 覆盖五种窗口尺寸、触控点鼓、乐队播放、工程往返、曲库与手动更新入口。签名 v2、v3、对齐及与 2.1.0 的证书一致性另行核对。尚未使用安卓真机或模拟器验证安装、原生权限、系统打印与后台行为。

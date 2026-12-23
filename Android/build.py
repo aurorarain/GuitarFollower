@@ -1,29 +1,38 @@
 """Build 弦境 安卓精简版 APK without Gradle: aapt2 → javac → d8 → zipalign → apksigner.
 
 Usage: build.py   (writes out/FretFlow-Lite.apk)
-Toolchain: D:\\TestForAI\\Tools\\AndroidBuild (JDK 17, build-tools 34, platform android-34).
-Keystore: C:\\Users\\SHFY\\.fretflow-keys\\fretflow-lite.jks (keep it: later versions must be signed with it).
+Set FRETFLOW_ANDROID_TOOLS to the directory with jdk/, bt/ and pf/.
+Set FRETFLOW_ANDROID_WORK to an isolated build tree and FRETFLOW_KEYS to an
+existing local signing directory (fretflow-lite.jks and password.txt).
 """
-import os, re, shutil, subprocess, sys, zipfile
+import os, shutil, subprocess, zipfile
 from pathlib import Path
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-T = Path(r'D:\TestForAI\Tools\AndroidBuild')
-JDK = next((T / 'jdk').iterdir())
+T = Path(os.environ.get('FRETFLOW_ANDROID_TOOLS',r'D:\TestForAI\Tools\AndroidBuild'))
+JDK = next(p for p in (T/'jdk').iterdir() if (p/'bin/javac.exe').is_file())
 BT = T / 'bt' / 'android-14'
 JAR = T / 'pf' / 'android-34' / 'android.jar'
-WEB = Path(r'D:\TestForAI\作品\002-弦境\弦境便携版\FretFlow\web')
-ICON = Path(r'D:\TestForAI\作品\002-弦境\Project\desktop\mark.ico')
-KEYS = Path(r'C:\Users\SHFY\.fretflow-keys')
+WEB = HERE.parent / '弦境便携版/FretFlow/web'
+ICON = HERE.parent / 'Project/desktop/mark.ico'
+KEYS = Path(os.environ.get('FRETFLOW_KEYS',Path.home()/'.fretflow-keys'))
 KS = KEYS / 'fretflow-lite.jks'
-VERSION, CODE = '2.1.0-lite', 2
-B = HERE / 'build'
-OUT = HERE / 'out'
+PASSWORD = KEYS / 'password.txt'
+if not KS.is_file() or not PASSWORD.is_file():
+    raise SystemExit('Existing signing files are required. No new key was created.')
+VERSION, CODE = '2.2.0-lite', 3
+WORK = Path(os.environ.get('FRETFLOW_ANDROID_WORK', HERE))
+B = WORK / 'build'
+OUT = WORK / 'out'
 env = dict(os.environ, JAVA_HOME=str(JDK), PATH=str(JDK / 'bin') + os.pathsep + os.environ['PATH'])
 def run(*a):
-    print('>', ' '.join(str(x) for x in a)[:160], flush=True)
-    subprocess.run([str(x) for x in a], check=True, env=env, creationflags=0x4000)
+    print('>', Path(a[0]).name, flush=True)
+    proc = subprocess.run([str(x) for x in a], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+    if proc.stdout:
+        print(proc.stdout.decode('utf-8', 'replace').strip())
+    proc.check_returncode()
 
 shutil.rmtree(B, ignore_errors=True)
 for d in ('res/drawable-nodpi', 'assets', 'gen', 'classes', 'dex'):
@@ -38,6 +47,10 @@ im.convert('RGBA').resize((192, 192), Image.LANCZOS).save(B / 'res/drawable-nodp
 
 # web: the desktop page plus the Android host
 shutil.copytree(WEB, B / 'assets' / 'web')
+licenses = B / 'assets' / 'licenses'
+licenses.mkdir()
+for name in ('Big-Rusty-Drums','VSCO2-piano-violin','FluidR3-GM','instrument','manrope','Lucide','Three'):
+    shutil.copy(WEB.parent / 'licenses' / (name + '.txt'), licenses)
 for f in ('android.js', 'android.css'):
     shutil.copy(HERE / 'web-android' / f, B / 'assets' / 'web' / f)
 idx = B / 'assets' / 'web' / 'index.html'
@@ -61,15 +74,9 @@ with zipfile.ZipFile(B / 'base.apk') as src, zipfile.ZipFile(B / 'unaligned.apk'
         dst.writestr(zipfile.ZipInfo(info.filename, info.date_time), src.read(info), compress_type=info.compress_type)
     dst.write(B / 'dex' / 'classes.dex', 'classes.dex', compress_type=zipfile.ZIP_DEFLATED)
 run(BT / 'zipalign.exe', '-f', '-p', '4', B / 'unaligned.apk', B / 'aligned.apk')
-if not KS.is_file():
-    KEYS.mkdir(parents=True, exist_ok=True)
-    pw = os.urandom(18).hex()
-    (KEYS / 'password.txt').write_text(pw, 'ascii')
-    run(JDK / 'bin' / 'keytool.exe', '-genkeypair', '-keystore', KS, '-alias', 'fretflow', '-keyalg', 'RSA', '-keysize', '3072',
-        '-validity', '10000', '-storepass', pw, '-keypass', pw, '-dname', 'CN=FretFlow, O=FretFlow, C=CN')
-pw = (KEYS / 'password.txt').read_text('ascii').strip()
 apk = OUT / 'FretFlow-Lite.apk'
-run(BT / 'apksigner.bat', 'sign', '--ks', KS, '--ks-key-alias', 'fretflow', '--ks-pass', 'pass:' + pw, '--key-pass', 'pass:' + pw,
+# The store and entry share one password. Reusing a file twice reads a second line.
+run(BT / 'apksigner.bat', 'sign', '--ks', KS, '--ks-key-alias', 'fretflow', '--ks-pass', 'file:' + str(PASSWORD),
     '--out', apk, B / 'aligned.apk')
 run(BT / 'apksigner.bat', 'verify', '--print-certs', apk)
 print('apk', apk, apk.stat().st_size)

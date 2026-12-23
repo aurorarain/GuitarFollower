@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<script src="web/android.js"></script></head>
+<script>localStorage.setItem("ffLiteSeen","1")</script><script src="android.js"></script></head>
 <body><pre id="out">running</pre>
 <script>
 const msgs=[];chrome.webview.addEventListener('message',e=>msgs.push(e.data))
@@ -15,7 +15,7 @@ const log=[];const ok=(c,s)=>log.push((c?'PASS ':'FAIL ')+s)
     const sc=msgs.find(m=>m.type==='score'&&m.id===id)
     ok(sc&&JSON.parse(sc.data).version===1,'import .fretflow posts score '+(sc&&JSON.parse(sc.data).title))
     const song=await F.getSong(id);ok(song&&song.meta.title,'stored in library: '+song.meta.title)
-    for(const s of ['original.mp3','guitar.mp3','backing.mp3']){const b=await F.getFile(id+'/'+s);log.push('  stem '+s+' '+(b?b.size:'-'))}
+    for(const s of ['original.mp3','guitar.mp3','backing.mp3']){const b=await F.getFile(id+'/'+s);ok(b?.size>1000,'audio stem '+s)}
     const r=await fetch('https://audio.fretflow.local/'+id+'/original.mp3');ok(r.ok&&(await r.blob()).size>1000,'local audio host serves original.mp3')
     const miss=await fetch('https://audio.fretflow.local/'+id+'/nothing.mp3');ok(miss.status===404,'missing stem is 404')
     // 2. library / archive / restore
@@ -27,7 +27,7 @@ const log=[];const ok=(c,s)=>log.push((c?'PASS ':'FAIL ')+s)
     ok(msgs.some(m=>m.type==='library'&&m.songs.some(s=>s.id===id)),'restore brings it back')
     // 3. save edits
     const edited=JSON.parse(sc.data);edited.title='改过的标题'
-    chrome.webview.postMessage(JSON.stringify({type:'save',id,title:edited.title,bpm:edited.bpm,duration:edited.duration,instrument:'guitar',content:JSON.stringify(edited)}));await wait(80)
+    chrome.webview.postMessage(JSON.stringify({type:'save',id,title:edited.title,bpm:edited.bpm,duration:edited.duration,instrument:edited.instrument||'guitar',content:JSON.stringify(edited)}));await wait(80)
     ok((await F.getSong(id)).meta.title==='改过的标题','save updates score and meta')
     // 4. ready resumes the last song
     msgs.length=0;chrome.webview.postMessage(JSON.stringify({type:'ready',id}));await wait(80)
@@ -37,7 +37,18 @@ const log=[];const ok=(c,s)=>log.push((c?'PASS ':'FAIL ')+s)
     const files=await F.unzip(small,['score.json']);const text=new TextDecoder().decode(files['score.json'])
     const z=F.zip([{name:'score.json',data:files['score.json']}])
     const back=await F.unzip(z,['score.json']);ok(new TextDecoder().decode(back['score.json'])===text,'zip/unzip round trip')
-    let bin='';for(const b of z)bin+=String.fromCharCode(b);log.push('ZIP64 '+btoa(bin))
+    const kit=JSON.parse(text)
+    const kitId=await F.importBytes('small.fretflow',small)
+    ok(kit.instrument==='drums'&&(await F.getSong(kitId)).meta.instrument==='drums','drum score and metadata')
+    const changed=z.slice();changed[40]^=1
+    let crc='';try{await F.importBytes('changed.fretflow',changed)}catch(e){crc=e.message}
+    ok(crc.includes('已损坏'),'corrupted ZIP rejected')
+    const num=(await F.allSongs()).length
+    kit.score[0].notes[0].k=61
+    let hit='';try{await F.importBytes('score.json',new TextEncoder().encode(JSON.stringify(kit)))}catch(e){hit=e.message}
+    ok(hit.includes('鼓号')&&(await F.allSongs()).length===num,'bad drum number does not enter the library')
+    await F.handle({type:'updateCheck'});await wait(50)
+    ok(msgs.some(m=>m.type==='update'&&m.info?.state==='manual'&&m.info.page.endsWith('/releases/latest')),'manual release link')
     // 6. audio is refused with the lite notice
     msgs.length=0;const none=await F.importBytes('song.mp3',new Uint8Array([1,2,3]));await wait(30)
     ok(none===null&&!document.getElementById('ffNotice').hidden&&document.getElementById('ffNotice').textContent.includes('不支持离线自动识别'),'audio shows the lite notice')

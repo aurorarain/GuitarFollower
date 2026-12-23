@@ -7,9 +7,18 @@ const colors=[
   ['#28242d','#c37550','#fdc47a','#ffe4ae','#5c3231','#2a2328','#131820'],
   ['#0d1130','#3b2f6b','#c46aa0','#fff1c4','#1b1f45','#121535','#0a0c20'],
   ['#0f2430','#1e4f55','#8fe3c4','#fff6dc','#173b3f','#0f2a2e','#0a1a1d'],
-  ['#2a1020','#9a3a2c','#f5ad7d','#ffe2b8','#5a2218','#2c1410','#140a08']
+  ['#2a1020','#9a3a2c','#f5ad7d','#ffe2b8','#5a2218','#2c1410','#140a08'],
+  ['#211729','#a63841','#f88455','#fff6d7','#ffb073','#ca4446','#281c2d']
 ]
 function painting(k){
+  if(k===8)return `
+    <circle cx="50" cy="50" r="42" fill="#251b2a" stroke="#ffb888" stroke-width="2"/>
+    <g fill="none" stroke="#ffd7b6" opacity=".33"><circle cx="50" cy="50" r="37"/><circle cx="50" cy="50" r="34"/><circle cx="50" cy="50" r="30"/></g>
+    <g fill="#ffab80" transform="rotate(-15 50 50)">
+      <ellipse cx="29" cy="42" rx="6" ry="9"/><ellipse cx="42" cy="31" rx="6.5" ry="9"/>
+      <ellipse cx="58" cy="31" rx="6.5" ry="9"/><ellipse cx="71" cy="42" rx="6" ry="9"/>
+      <path d="M31 65Q29 58 41 48Q50 39 59 48Q72 59 69 65Q67 73 57 69Q50 66 43 69Q33 73 31 65Z"/>
+    </g>`
   if(k===5)return `
     <g fill="#fff4cf">`+Array.from({length:38},(_,i)=>'<circle cx="'+(i*37%100)+'" cy="'+(i*53%58)+'" r="'+(.25+(i%4)*.22)+'" opacity="'+(.4+(i%3)*.2)+'"/>').join('')+`</g>
     <path fill="#2a1f4d" d="M0 70q22-14 44-6t56-10v46H0z"/>

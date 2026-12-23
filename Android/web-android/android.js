@@ -5,14 +5,14 @@
 'use strict'
 ;(()=>{
 const A=window.FretFlowAndroid||null
-const VERSION='2.1.0 安卓精简版'
+const VERSION='2.2.0 安卓精简版'
 const RELEASES='https://github.com/aurorarain/GuitarFollower/releases/latest'
 const STEMS=['original.mp3','guitar.mp3','backing.mp3']
 const AUDIO=/\.(mp3|mp4|m4a|m4v|wav|aac|flac|wma|webm|mov|mkv|avi|ogg|opus|aiff?|ape|flv|3gp|amr)$/i
 const listeners=[]
 const post=m=>setTimeout(()=>listeners.forEach(f=>{try{f({data:m})}catch(e){console.error(e)}}),0)
 
-// ---------- viewport: the desktop layout needs ~980×600 CSS px; scale it to the screen ----------
+// ---------- viewport: use a two-row phone layout in portrait ----------
 let win=null   // real window size in dp from the Android side (split screen, floating window)
 window.ffFit=(w,h)=>{if(w>0&&h>0){win=[w,h];fit()}}
 function fit(){
@@ -20,7 +20,7 @@ function fit(){
   if(!meta)return
   if(!win&&A&&A.size){const s=String(A.size()).split(',').map(Number);if(s[0]>0&&s[1]>0)win=s}
   const [sw,sh]=win||[screen.width,screen.height],portrait=sh>=sw
-  const [minW,minH]=portrait?[720,1080]:[980,600]
+  const [minW,minH]=portrait?(sh>=sw*1.35&&sw<620?[608,1010]:[800,1080]):[980,600]
   const s=Math.min(sw/minW,sh/minH,1)
   meta.setAttribute('content','width='+Math.round(sw/s)+', user-scalable=no')
 }
@@ -77,7 +77,7 @@ async function unzip(u8,wanted){
   const out={},dec=new TextDecoder()
   for(let k=0;k<count;k++){
     if(v.getUint32(p,true)!==0x02014b50)throw Error('工程文件已损坏。')
-    const method=v.getUint16(p+10,true),csize=v.getUint32(p+20,true),usize=v.getUint32(p+24,true)
+    const crc=v.getUint32(p+16,true),method=v.getUint16(p+10,true),csize=v.getUint32(p+20,true),usize=v.getUint32(p+24,true)
     const nl=v.getUint16(p+28,true),el=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),lho=v.getUint32(p+42,true)
     const name=dec.decode(u8.subarray(p+46,p+46+nl))
     p+=46+nl+el+cl
@@ -88,6 +88,7 @@ async function unzip(u8,wanted){
     if(method===0)out[name]=raw
     else if(method===8)out[name]=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())
     else throw Error('不支持这种压缩方式的工程文件。')
+    if(out[name].length!==usize||crc32(out[name])!==crc)throw Error('工程文件已损坏，请重新导出。')
   }
   return out
 }
@@ -131,6 +132,8 @@ async function importBytes(name,u8){
     text=new TextDecoder().decode(files['score.json'])
   }else text=new TextDecoder().decode(u8)
   const d=checkScore(text),id=newId()
+  const {validDoc}=await import('./music.js')
+  if(!validDoc(d))throw Error('谱面不完整，请检查音符或鼓号后重新导入。')
   for(const s of STEMS)if(files[s])await putFile(id+'/'+s,new Blob([files[s]],{type:'audio/mpeg'}))
   await putSong({id,score:text,archived:false,time:Date.now(),
     meta:{id,title:d.title||safe(name),bpm:d.bpm,duration:d.duration,instrument:d.instrument||'guitar',saved:stamp()}})
@@ -257,11 +260,11 @@ function notice(audio){
     '<h2>'+(audio?'安卓精简版不支持离线自动识别':'弦境 · 安卓精简版')+'</h2>'+
     (audio?'<p>手机上不能把音频或视频自动扒成谱。请在电脑版弦境扒好后，用「导出 → 弦境工程」得到 <b>.fretflow</b> 文件，传到手机上再导入。</p>':'')+
     '<ul>'+
-    '<li><b>可以用</b>：内置曲目、吉他 / 钢琴 / 小提琴 / 尤克里里的指板和键位、慢速与循环练习、节拍器、听弹跟练（需要麦克风权限）、改谱和导出。</li>'+
+    '<li><b>可以用</b>：内置曲目、吉他 / 钢琴 / 小提琴 / 尤克里里 / 架子鼓，鼓垫点按跟练无需麦克风、慢速与循环练习、节拍器、听弹跟练（需要麦克风权限）、改谱和导出。</li>'+
     '<li><b>导入谱子</b>：支持电脑版导出的弦境工程 <b>.fretflow</b>（里面的原声和分轨会一起导入）和谱面 <b>score.json</b>。</li>'+
     '<li><b>不支持离线自动识别</b>：手机的算力和电量不适合在本机运行分离和识谱模型。如果需要的人多，以后会接入 AI 在线识别。</li>'+
     '<li><b>小窗和后台</b>：支持分屏、小窗（拖动边缘调整大小）；播放时切到别的应用或锁屏会继续播放，通知栏可以暂停。听弹跟练在后台会关闭麦克风。</li>'+
-    '<li><b>更新</b>：点右下角「?」→「检查更新」会在手机浏览器里打开 GitHub 发布页，下载新版本覆盖安装即可，应用本身不联网。</li>'+
+    '<li><b>更新</b>：点「?」→「检查更新」→「打开发布页」会在手机浏览器里打开 GitHub 发布页，下载新版本覆盖安装即可，应用本身不联网。</li>'+
     '<li><b>暂不支持</b>：AI 校对、应用内自动下载更新。</li>'+
     '</ul><div class="ffBtns"><button type="button" id="ffOk">知道了</button></div></div>'
   el.hidden=false
@@ -279,7 +282,7 @@ window.ffBack=()=>{
 }
 function relabel(root){
   root.querySelectorAll('button[data-do=pick]').forEach(b=>{
-    for(const n of b.childNodes)if(n.nodeType===3&&n.textContent.includes('导入'))n.textContent=n.textContent.replace(/导入扒谱|导入/,'导入谱子')
+    for(const n of b.childNodes)if(n.nodeType===3&&n.textContent.includes('导入'))n.textContent=n.textContent.replace(/导入扒谱|导入(?!谱子)/,'导入谱子')
     b.title='导入弦境工程（.fretflow）或 score.json · 不支持离线自动识别'
   })
 }
@@ -289,7 +292,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const pick=document.querySelector('header button[data-do=pick], button[data-do=pick]')
   if(pick){
     const chip=document.createElement('button')
-    chip.type='button';chip.className='ffLite';chip.textContent='精简版 · 不含离线识别'
+    chip.type='button';chip.className='ffLite';chip.innerHTML='精简版<span> · 不含离线识别</span>';chip.title='不支持离线自动识别，查看精简版说明'
     chip.addEventListener('click',e=>{e.stopPropagation();notice(false)})
     const group=pick.parentElement?.querySelector('[data-do=importOptions]')?pick.parentElement:pick
     group.after(chip)

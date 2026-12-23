@@ -1,5 +1,6 @@
 import {round,pianoChord,pianoFingers,useInstrument,shape,OPEN} from './music.js'
 
+import {pawPart,PAW_BPM} from './paw.js'
 // Practice arrangements for the non-guitar instruments. They are FretFlow's
 // own teaching versions: melodies follow the public tune, and rhythm, key and
 // accompaniment were arranged for practice. No recording is included.
@@ -193,8 +194,8 @@ function heart(){
     credit:'James Horner 作曲 · 席琳·迪翁原唱，电影《泰坦尼克号》主题曲。弦境小提琴练习改编（G 大调），旋律参考公开字母谱，副歌第二遍升高八度。',arrangement:'小提琴连弓版',
     pins:[{name:'副歌 · 八度跳进 D4 → D5',a:round(12*bar),b:round(14*bar)},{name:'高八度 · E 弦换把',a:round(24*bar),b:round(26*bar)}]}
 }
-const builders={piano:stars,ukulele:falling,violin:heart}
-export const featured={piano:{title:'City of Stars',sub:'爱乐之城',bpm:88,meter:4},ukulele:{title:"Can't Help Falling in Love",sub:'情不自禁爱上你',bpm:120,meter:3},violin:{title:'My Heart Will Go On',sub:'泰坦尼克号',bpm:100,meter:4}}
+const builders={drums:()=>pawPart('drums'),piano:stars,ukulele:falling,violin:heart}
+export const featured={drums:{title:'一爪定拍',sub:'弦境原创',bpm:PAW_BPM,meter:4},piano:{title:'City of Stars',sub:'爱乐之城',bpm:88,meter:4},ukulele:{title:"Can't Help Falling in Love",sub:'情不自禁爱上你',bpm:120,meter:3},violin:{title:'My Heart Will Go On',sub:'泰坦尼克号',bpm:100,meter:4}}
 export function featuredSong(id){
   const doc=builders[id]()
   useInstrument(id)

@@ -1,5 +1,5 @@
 """Run desktop checks against isolated WebView2 profiles or capture the practice chapter."""
-import json,os,shutil,subprocess,sys,datetime,uuid
+import json,os,shutil,subprocess,sys,datetime,uuid,zipfile
 from pathlib import Path
 T=Path(__file__).resolve().parent
 S=T.parent
@@ -48,8 +48,7 @@ def update_test(folder):
     global EXE
     sys.path.insert(0,str(T))
     import mock_update
-    iso=WORK/'update-iso'/'弦境便携版'
-    if iso.parent.exists():shutil.rmtree(iso.parent,ignore_errors=True)
+    iso=folder/'update-iso'/'弦境便携版'
     for f in ROOT.rglob('*'):
         if f.is_file() and f.name!='StudioQA.exe':
             d=iso/f.relative_to(ROOT);d.parent.mkdir(parents=True,exist_ok=True);os.link(f,d)
@@ -106,9 +105,19 @@ def suite():
     FOLDER.mkdir(exist_ok=True,parents=True)
     print('Work:',FOLDER,flush=True)
     tests={'fingerings':json.loads(subprocess.check_output(['node',T/'fingerings.mjs',ROOT],cwd=T).decode('utf8'))}
-    for name in ('ballad','flow','resume','editor','ear','offline','layout','wide','instruments'):
+    for name in ('ballad','flow','resume','editor','ear','offline','layout','wide','instruments','drums'):
         folder=FOLDER/('flow' if name=='resume' else name)
         tests[name]=test(name,folder)
+    tests['percussion']=json.loads(subprocess.check_output(['node',T/'percussion.mjs',ROOT],cwd=T).decode('utf8'))
+    if os.environ.get('FRETFLOW_PAW_PROJECTS'):
+        paths={}
+        for f in Path(os.environ['FRETFLOW_PAW_PROJECTS']).glob('*.fretflow'):
+            with zipfile.ZipFile(f) as z:
+                paths[json.loads(z.read('score.json'))['instrument']]=f.resolve().as_posix()
+        assert set(paths)=={'drums','guitar','ukulele','violin','piano'}
+        audio=Path(os.environ['FRETFLOW_PAW_AUDIO']).resolve()
+        assert audio.is_file()
+        tests['paw-import']=test('paw-import',sub={'@PROJECTS@':json.dumps(paths),'@AUDIO@':json.dumps(audio.as_posix())})
     tests['ai']=ai_test(FOLDER/'ai')
     tests['update']=update_test(FOLDER/'update')
     for mode in ('strum','finger','lead','evening'):

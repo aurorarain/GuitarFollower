@@ -350,6 +350,20 @@ dialog.exhibit{width:min(1120px,92vw);background:radial-gradient(ellipse 66% 80%
 
 /* ---- 2.0: instruments, themes and the AI assistant ---- */
 :root{--gold2:#ebc384;--glowA:#59392980;--glowB:#2634448a;--accentInk:#2b2115}
+body[data-inst=drums]{--gold:#ffa18b;--gold2:#f4775c;--aqua:#70dece;--hot:#ffbfab;--glowA:#75372b75;--glowB:#27414777}
+body[data-inst=drums] #chord,body[data-inst=drums] #nextChord{font-size:clamp(19px,3.3vh,35px);letter-spacing:.01em}
+body[data-inst=drums] #nextChord{font-size:clamp(15px,2.35vh,25px)}
+body[data-inst=drums] .hands{min-width:0}
+body[data-inst=drums] #leftTip,body[data-inst=drums] #rightTip{display:block;overflow:hidden;text-overflow:ellipsis}
+body[data-inst=drums] #leftTip{color:var(--gold)}
+body[data-inst=drums] #rightTip{color:var(--aqua)}
+body[data-inst=drums] #listener:not([hidden]){flex-shrink:0}
+body[data-inst=drums] #handBar:has(#listener:not([hidden])) .hands{max-width:49%}
+.instGrid .instCard[data-n=drums]{grid-column:1/-1}
+.choices .segBtns,.bandParts{flex-wrap:wrap}
+.bandParts{background:linear-gradient(100deg,#ff927310,#818be00c);border-color:#ffffff1c;padding:5px;margin:8px 0 14px}
+.bandParts button{gap:6px;min-height:36px}
+.bandParts button svg{color:var(--gold)}
 body[data-inst=piano]{--gold:#a9c8ff;--gold2:#7fa6f5;--aqua:#f2d59c;--hot:#c3d8ff;--glowA:#2a3b6e88;--glowB:#4a2e5a66}
 body[data-inst=violin]{--gold:#f5ad7d;--gold2:#e2875a;--aqua:#e9cfa0;--hot:#ffc39d;--glowA:#6b2a1f88;--glowB:#3a1f3a77}
 body[data-inst=ukulele]{--gold:#8fe3c4;--gold2:#5cc9a7;--aqua:#ffc48a;--hot:#b4f1da;--glowA:#1f5b5088;--glowB:#6a3d2a66}

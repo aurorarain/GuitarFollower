@@ -1,5 +1,6 @@
 import {floorIdx,clamp,transpose,fmt,OPEN,STRINGS,INST,pitch,midi,rightHand,round,jianpu,isBlack} from './music.js'
 
+import {drumLanes} from './drums.js'
 function size(canvas){
   const rect=canvas.getBoundingClientRect(),w=rect.width,h=rect.height
   if(!w||!h)return {}
@@ -46,7 +47,7 @@ export class Tab {
         if(e.button!==0||!this.doc)return
         const p=space(e)
         if(!isWave&&p.x<this.left-5&&INST.kind!=='keys'){
-          const s=clamp(1+Math.round((p.y-this.top)/this.gap),1,STRINGS)
+          const s=INST.kind==='drums'?this.drumAt(p.y):clamp(1+Math.round((p.y-this.top)/this.gap),1,STRINGS)
           this.handlers.string(s);return
         }
         el.setPointerCapture(e.pointerId)
@@ -81,11 +82,11 @@ export class Tab {
           else this.handlers.seek(p.t)
         }else if(isWave||d.moved)this.handlers.seek(p.t)
         else {
-          const s=INST.kind==='keys'?this.keyAt(p.y):clamp(1+Math.round((p.y-this.top)/this.gap),1,STRINGS)
-          const near=this.targets.filter(n=>Math.abs(n.x-p.x)<14&&Math.abs(n.y-p.y)<this.gap*.65)
+          const s=INST.kind==='drums'?this.drumAt(p.y):INST.kind==='keys'?this.keyAt(p.y):clamp(1+Math.round((p.y-this.top)/this.gap),1,STRINGS)
+          const near=this.targets.filter(n=>Math.abs(n.x-p.x)<(INST.kind==='drums'?clamp(this.pps*6/this.doc.bpm,4,12):14)&&Math.abs(n.y-p.y)<this.gap*.65&&(INST.kind!=='drums'||n.s===s))
             .sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0]
           if(near)this.handlers.note(near.i,near.s,e)
-          else if(this.edit&&p.y>this.top-this.gap*.6&&p.y<this.top+this.gap*(INST.kind==='keys'?this.lanes:STRINGS-.4))this.handlers.add(p.t,s,e)
+          else if(this.edit&&p.y>this.top-this.gap*.6&&p.y<this.top+this.gap*(INST.kind==='keys'?this.lanes:INST.kind==='drums'?this.pads.length-.5:STRINGS-.4))this.handlers.add(INST.kind==='drums'?this.gridTime(p.t):p.t,s,e)
           else this.handlers.seek(p.t)
         }
         this.redraw()
@@ -116,7 +117,83 @@ export class Tab {
       this.drawTab();this.drawWave()
     })
   }
+  drumAt(y){return this.pads[clamp(Math.round((y-this.top)/this.gap),0,this.pads.length-1)].k}
+  gridTime(t){
+    const q=15/this.doc.bpm,zero=this.doc.offset
+    return clamp(zero+Math.round((t-zero)/q)*q,0,this.doc.duration-.01)
+  }
+  drawDrums(){
+    const {g,w,h}=size(this.tab)
+    if(!g)return
+    const {doc,t,track,zoom}=this
+    const pads=this.pads=drumLanes(doc.practiceMode),beat=60/doc.bpm
+    const phone=w<735
+    const left=this.left=phone?80:w<950?69:87
+    const pps=this.pps=clamp((w-left-30)/(beat*(phone?6.5:10.5)),64,500)*zoom
+    const origin=this.origin=this.drag&&!this.drag.wave?this.drag.origin:Math.min(left+24,w*.27-t*pps)
+    const X=v=>origin+v*pps
+    const start=clamp(h*.13,17,32),gap=this.gap=(h-start-5)/pads.length
+    const top=this.top=start+gap*.5
+    const font=clamp(gap*.66,9,phone?18:14)
+    const from=Math.max(0,(left-origin-12)/pps),to=Math.min(doc.duration,(w-origin+18)/pps)
+    this.targets=[]
+    this.tab.setAttribute('aria-valuenow',round(t));this.tab.setAttribute('aria-valuetext',fmt(t,true))
+    pads.forEach((p,i)=>{
+      const y=top+gap*i
+      g.fillStyle=i%2?'#ffffff03':'#ffffff09';g.fillRect(left,y-gap*.5,w-left,gap)
+      g.fillStyle=p.color;g.font='600 '+font+'px "Microsoft YaHei UI",sans-serif';g.fillText(p.name,left*.41,y)
+      g.fillStyle='#969fac';g.font='750 '+(font*.91)+'px Manrope,sans-serif';g.fillText(p.key,left*.84,y)
+    })
+    g.save();g.beginPath();g.rect(left,0,w-left,h);g.clip()
+    const loop=this.pending||this.loop
+    if(loop){
+      const [a,b]=loop.map(X)
+      g.fillStyle='#ffa98e14';g.fillRect(a,0,b-a,h)
+      for(const x of [a,b])line(g,x,0,x,h,'#ffae84aa',1.5)
+    }
+    for(let u=Math.ceil((from-doc.offset)*4/beat-.001);u<=(to-doc.offset)*4/beat+.001;u++){
+      const x=X(doc.offset+u*beat/4),bar=u%(4*doc.meter)===0
+      if(u%4===0){
+        line(g,x,start-2,x,h,bar?'#faf4e94a':'#faf4e91e',bar?1.4:1)
+        if(u>=0&&(bar||beat*pps>36)){
+          g.font='650 '+clamp(start*.56,10,phone?17:14)+'px Manrope'
+          g.fillStyle=bar?'#ffa48b':'#aeb3bd'
+          g.fillText(bar?'#'+(1+u/(4*doc.meter)):1+u/4%doc.meter,x,start*.5)
+        }
+      }else if(beat*pps>33)line(g,x,start,x,h,u%2?'#ffffff09':'#fff1de13')
+    }
+    const rows=new Map(pads.map((p,i)=>[p.k,i]))
+    for(let i=floorIdx(track,from);i<track.length&&track[i].t<=to;i++){
+      const e=track[i],x=X(e.t),active=Math.abs(t-e.t)<.069
+      for(const n of e.notes){
+        const j=rows.get(n.k),p=pads[j]
+        if(!p)continue
+        const y=top+gap*j,r=clamp(Math.min(gap*.38,beat*pps*.10),2.5,10)*(.6+.4*n.v)
+        this.targets.push({x,y,s:n.k,i})
+        g.globalAlpha=active?1:e.t<t?.42:.51+.49*n.v
+        const color=active?'#fff6dc':p.color
+        if(p.metal){
+          const q=.79*r
+          g.lineCap='round'
+          line(g,x-q,y-q,x+q,y+q,color,clamp(r*.47,1.7,3.4))
+          line(g,x-q,y+q,x+q,y-q,color,clamp(r*.47,1.7,3.4))
+        }else rounded(g,x-r,y-r*.8,2*r,r*1.6,r*.52,color)
+        g.globalAlpha=1
+        if(n.c<.54){g.fillStyle='#ffb858';g.beginPath();g.arc(x+r+2,y-r*.74,2,0,Math.PI*2);g.fill()}
+      }
+    }
+    const play=X(t)
+    g.fillStyle='#ff957119';g.fillRect(play-6,start,12,h)
+    line(g,play,start-4,play,h,'#ffac96',1.7)
+    if(this.hover&&!this.hover.wave&&this.hover.x>left&&this.edit){
+      const x=X(this.gridTime(this.hover.t)),y=top+gap*rows.get(this.drumAt(this.hover.y))
+      g.fillStyle='#ffdfbc';g.font='600 15px Manrope';g.fillText('+',x,y)
+    }
+    if(X(doc.duration)<w)line(g,X(doc.duration),start,X(doc.duration),h,'#e8dac280',2)
+    g.restore()
+  }
   drawTab(){
+    if(INST.kind==='drums')return this.drawDrums()
     if(INST.kind==='keys')return this.drawRoll()
     const {g,w,h}=size(this.tab)
     if(!g)return

@@ -1,45 +1,74 @@
 {
-    "date":  "2026-12-18",
-    "system":  "Windows 11 x64",
-    "archive":  "002-弦境-1.0-Windows-x64-便携版.zip",
-    "sha256":  "eb2a01ce788951866306fdbd614390d3da3b2e784a7bd0e1b2f21bbb5c8fb34a",
-    "extraction":  "Windows .NET System.IO.Compression.ZipFile, fresh path with spaces and Chinese characters",
-    "filesMatchedBySHA256BeforeAndAfter":  812,
-    "releaseStartup":  {
-                           "Application":  "启动弦境",
-                           "Title":  "弦境  ·  FretFlow",
-                           "Version":  "1.0.0.0",
-                           "BundledRuntime":  true,
-                           "RuntimeVersion":  "159.0.4402.70",
-                           "Controls":  57,
-                           "Verified":  [
-                                            "我不难过",
-                                            "模拟木吉他指板",
-                                            "六线谱",
-                                            "导入扒谱"
-                                        ],
-                           "ExitCode":  0
-                       },
-    "desktopTestCases":  [
-                             "fingerings",
-                             "ballad",
-                             "flow",
-                             "resume",
-                             "editor",
-                             "ear",
-                             "offline",
-                             "layout",
-                             "wide",
-                             "print-strum",
-                             "print-finger",
-                             "print-lead",
-                             "print-evening"
-                         ],
-    "desktopResults":  "desktop.json",
-    "mediaAndExportAudit":  "release.json",
-    "limitations":  [
-                        "WebView2 模拟断网，未更改整机网络设置。",
-                        "听弹使用吉他采样信号。",
-                        "未在另一台电脑或 Windows 10 上验证。"
-                    ]
+  "date": "2026-12-23",
+  "version": "2.2.0",
+  "system": "Windows 11 x64",
+  "archive": "FretFlow-2.2.0-Windows-x64-Portable.zip",
+  "sha256": "3b47090a682d491ede8406ebbf046d28a5fe14c0ac13d1534f9a8356676a5039",
+  "extraction": "System.IO.Compression.ZipFile, fresh path with spaces and Chinese characters",
+  "filesMatchedBySHA256BeforeAndAfter": 886,
+  "desktopTestCases": [
+    "fingerings",
+    "ballad",
+    "flow",
+    "resume",
+    "editor",
+    "ear",
+    "offline",
+    "layout",
+    "wide",
+    "instruments",
+    "drums",
+    "percussion",
+    "paw-import",
+    "ai",
+    "update",
+    "print-strum",
+    "print-finger",
+    "print-lead",
+    "print-evening"
+  ],
+  "desktopExecution": "Isolated offscreen QA build, muted, no live microphone or AI endpoints",
+  "upgrade": {
+    "version": "2.2.0",
+    "from": "2.1.0",
+    "files": 36,
+    "verifiedFiles": 886,
+    "backedUp": 16,
+    "source": "loopback",
+    "updateSHA256": "5010b4ce4bfa2933907a4095de0d54a90c0accf3006f5c507983c19d6b5ac8ed"
+  },
+  "android": {
+    "archive": "FretFlow-2.2.0-Android-Lite.zip",
+    "sha256": "e412df90a9a0c0d4e960cc5ddc13865e9985a484d3292d6a7891d5cb80145950",
+    "package": "com.fretflow.lite",
+    "versionName": "2.2.0-lite",
+    "versionCode": 3,
+    "minSdk": 24,
+    "targetSdk": 34,
+    "apkSHA256": "4c588be0c7de897472ec35acbd87b955209fa272086e1d654ba0ac88a9d9943a",
+    "apkBytes": 6811194,
+    "signedV2": true,
+    "signedV3": true,
+    "sameSignerAs": "2.1.0-lite",
+    "checkedAlignment": true,
+    "headlessWebChecks": 41,
+    "deviceTested": false
+  },
+  "drums": {
+    "fixture": "一爪定拍 synthesized audio, onset groups within 45 ms, no instrument class accuracy claim",
+    "isolated": {
+      "reference": 313,
+      "matched": 313,
+      "detected": 313,
+      "medianAbsoluteErrorMs": 1.4
+    },
+    "bandExcerpt": {
+      "start": 39.18367,
+      "end": 50.94,
+      "reference": 65,
+      "matched": 62,
+      "detected": 63,
+      "medianAbsoluteErrorMs": 2.03
+    }
+  }
 }

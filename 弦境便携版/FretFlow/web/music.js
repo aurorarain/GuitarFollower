@@ -1,8 +1,9 @@
+import {DRUM,drumTrack,validHits} from './drums.js'
 // All clocks are in seconds in the original recording. String 1 is the
 // highest-pitched string on every stringed instrument.
 export const PC=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B']
 // Each instrument owns its strings, playable range, practice modes and look.
-// `kind` decides the view: fret (guitar, ukulele), bow (violin), keys (piano).
+// `kind` decides the view: fret (guitar, ukulele), bow (violin), keys (piano), drums (percussion).
 export const INSTRUMENTS={
   guitar:{id:'guitar',name:'木吉他',short:'吉他',en:'Acoustic Guitar',kind:'fret',open:[0,64,59,55,50,45,40],frets:22,low:40,high:88,capo:12,
     modes:{finger:'指弹',strum:'弹唱',lead:'单音'},modeIcons:{finger:'guitar',strum:'mic-vocal',lead:'music-2'},
@@ -15,9 +16,12 @@ export const INSTRUMENTS={
     tones:{violin:'小提琴'},tone:'violin',sheet:'指位谱',tuning:'G D A E 定弦',midi:40,stem:'弦乐'},
   ukulele:{id:'ukulele',name:'尤克里里',short:'尤克里里',en:'Ukulele',kind:'fret',open:[0,69,64,60,67],frets:15,low:60,high:84,capo:7,
     modes:{strum:'弹唱',finger:'指弹',lead:'单音'},modeIcons:{strum:'mic-vocal',finger:'ukulele',lead:'music-2'},
-    tones:{uke:'尤克里里'},tone:'uke',sheet:'四线谱',tuning:'G C E A 定弦',midi:24,stem:'弹拨'}
+    tones:{uke:'尤克里里'},tone:'uke',sheet:'四线谱',tuning:'G C E A 定弦',midi:24,stem:'弹拨'},
+  drums:{id:'drums',name:'架子鼓',short:'鼓组',en:'Drum Kit',kind:'drums',open:[0],frets:0,low:36,high:51,capo:0,
+    modes:{kit:'全鼓组',shells:'鼓身',cymbals:'镲片'},modeIcons:{kit:'drum',shells:'rows-3',cymbals:'disc-3'},
+    tones:{drums:'原声鼓组'},tone:'drums',sheet:'分轨鼓谱',tuning:'8 件鼓镲',midi:0,stem:'鼓组'}
 }
-export const ORDER=['guitar','piano','violin','ukulele']
+export const ORDER=['guitar','piano','violin','ukulele','drums']
 // Live bindings: importers see the instrument of the open song.
 export let INST=INSTRUMENTS.guitar
 export let OPEN=INST.open
@@ -150,7 +154,7 @@ function autoGrip(name){
   return best.map((f,s)=>f==null||!s?null:{s,f,finger:null}).filter(Boolean).sort((a,b)=>b.s-a.s)
 }
 export function shape(name,simple=false){
-  if(!name||INST.kind==='bow')return []
+  if(!name||INST.kind==='bow'||INST.kind==='drums')return []
   if(INST.kind==='keys')return pianoChord(name)
   let list
   if(INST.id==='ukulele'){
@@ -445,6 +449,7 @@ export function strum(doc){
 }
 export function createTrack(doc,mode) {
   useInstrument(doc.instrument)
+  if(INST.kind==='drums')return drumTrack(doc,mode)
   if(mode==='strum')return strum(doc)
   const keys=INST.kind==='keys'
   const written=doc.capo===(doc.writtenCapo||0)
@@ -461,20 +466,22 @@ export function createTrack(doc,mode) {
 export function validDoc(d){
   if(!d||typeof d!=='object')return false
   if(d.instrument!=null&&!Object.hasOwn(INSTRUMENTS,d.instrument))return false
-  const I=instrumentOf(d),strings=I.open.length-1,keys=I.kind==='keys'
+  const I=instrumentOf(d),drums=I.kind==='drums',strings=I.open.length-1,keys=I.kind==='keys'
   const finite=n=>typeof n==='number'&&Number.isFinite(n)
   const time=t=>finite(t)&&t>=0&&t<d.duration+.01
   const seq=xs=>Array.isArray(xs)&&xs.length>0&&xs.length<=60000&&xs.every((e,i)=>e&&time(e.t)&&(!i||e.t>=xs[i-1].t))
   const length=n=>!Object.hasOwn(n,"d")||finite(n.d)&&n.d>0&&n.d<=1201
   const strung=e=>e.notes.length<=strings&&new Set(e.notes.map(n=>n?.s)).size===e.notes.length&&e.notes.every(n=>n&&Number.isInteger(n.s)&&n.s>=1&&n.s<=strings&&Number.isInteger(n.f)&&n.f>=0&&n.f<=I.frets+I.capo&&length(n)&&(!n.finger||Number.isInteger(n.finger)&&n.finger>=0&&n.finger<=4))
   const keyed=e=>e.notes.length<=10&&new Set(e.notes.map(n=>n?.k)).size===e.notes.length&&e.notes.every(n=>n&&Number.isInteger(n.k)&&n.k>=21&&n.k<=108&&(n.h==='L'||n.h==='R')&&length(n)&&(!n.finger||Number.isInteger(n.finger)&&n.finger>=1&&n.finger<=5))
-  const goodEvents=xs=>seq(xs)&&xs.every(e=>Array.isArray(e.notes)&&e.notes.length>=1&&(keys?keyed(e):strung(e))&&(!e.tech||Object.hasOwn(TECH,e.tech)))
+  const goodEvents=xs=>seq(xs)&&xs.every(e=>Array.isArray(e.notes)&&e.notes.length>=1&&(drums?validHits(e)&&e.notes.every(length):keys?keyed(e):strung(e))&&(!e.tech||Object.hasOwn(TECH,e.tech)))
+  if(drums&&(d.capo!==0||d.writtenCapo||d.melody||!d.score&&!d.tracks?.kit||
+    [d.score,...Object.values(d.tracks||{})].some(xs=>xs&&(!goodEvents(xs)||xs.some((e,i)=>e.t>=d.duration||i>0&&e.t<=xs[i-1].t)))))return false
   if(d.version!==1||d.segments?.[0]?.t!==0||d.chords?.[0]?.t!==0||typeof d.title!=='string'||!finite(d.duration)||d.duration<=0||d.duration>1201||
     !finite(d.bpm)||d.bpm<20||d.bpm>360||!finite(d.offset)||d.offset<0||d.offset>=d.duration||![2,3,4,6].includes(d.meter)||
     !Number.isInteger(d.capo)||d.capo<0||d.capo>12||!seq(d.chords)||!d.chords.every(c=>chordChoices.includes(c.name))||
     (d.pins&&(!Array.isArray(d.pins)||d.pins.length>100||!d.pins.every(p=>p&&time(p.a)&&time(p.b)&&p.b-p.a>=.15&&typeof p.name==='string')))||
     !seq(d.segments)||!d.segments.every(s=>typeof s.name==='string')||!Array.isArray(d.notes)||d.notes.length>70000||
-    !d.notes.every((n,i)=>Array.isArray(n)&&(!i||n[0]>=d.notes[i-1][0])&&n.length===4&&time(n[0])&&Number.isInteger(n[1])&&n[1]>=21&&n[1]<=108&&finite(n[2])&&finite(n[3]))||
+    !d.notes.every((n,i)=>Array.isArray(n)&&(!i||n[0]>=d.notes[i-1][0])&&n.length===4&&time(n[0])&&Number.isInteger(n[1])&&n[1]>=21&&n[1]<=108&&(!drums||DRUM[n[1]])&&finite(n[2])&&finite(n[3]))||
     !Array.isArray(d.wave)||d.wave.length>6000||!d.wave.every(finite)||(d.score&&!goodEvents(d.score))||(d.melody&&!goodEvents(d.melody))||
     (d.writtenCapo!=null&&(!Number.isInteger(d.writtenCapo)||d.writtenCapo<0||d.writtenCapo>12))||
     (d.tracks&&!Object.entries(d.tracks).every(([m,v])=>Object.hasOwn(I.modes,m)&&goodEvents(v))))return false
@@ -498,7 +505,7 @@ export function practicePhrases(doc,track){
       if(frets.length){previous=low;span=Math.max(span,Math.round(high-low))}
       if(e.t-past<.225)fast++
       if(e.omitted||e.notes.some(n=>n.c<.54))guess++
-      if(e.notes.length>2)dense++
+      if(e.notes.length>(INST.kind==='drums'?1:2))dense++
       if(e.tech&&['H','P','/','~'].includes(e.tech))countTech++
       past=e.t
     }
@@ -507,7 +514,9 @@ export function practicePhrases(doc,track){
     if(leaps>=3)criteria.push(keys?'大跳 '+leaps*2+' 半音':INST.kind==='bow'?'换把 '+leaps+' 个半音':'换把 '+leaps+' 品')
     if(guess)criteria.push(guess+' 处待核对')
     if(span>=3&&!keys)criteria.push('跨 '+span+' 品')
-    if(fast>=2)criteria.push('连续快音')
+    if(INST.kind==='drums'&&dense)criteria.push('手脚配合')
+    if(fast>=2)criteria.push(INST.kind==='drums'?'连续快击':'连续快音')
+    if(INST.kind==='drums'&&!criteria.length)criteria.push('强弱拍练习')
     if(countTech)criteria.push('击勾与装饰音')
     if(!criteria.length)criteria.push(dense?(keys?'双手协调':'多弦协调'):(keys?'节拍与指法':'节拍与换弦'))
     const rank=leaps*.85+Math.max(0,span-1)*.82+Math.min(4,guess)*1.6+Math.min(fast,10)*.34+countTech*.86+

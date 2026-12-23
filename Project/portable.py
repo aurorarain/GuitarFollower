@@ -6,7 +6,7 @@ import hashlib, json, os, stat, tempfile, zipfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FOLDER = '弦境便携版'
-VERSION = '2.1.0'
+VERSION = '2.2.0'
 # One folder per version holds everything published for it: the Windows ZIP,
 # the Android ZIP and the two in-app update assets. File names match GitHub.
 RELEASE = ROOT / '发布' / VERSION
@@ -21,6 +21,8 @@ REQUIRED = [
     '启动弦境.exe', '使用说明.txt', '练习素材/木吉他片段.mp4',
     'FretFlow/web/index.html', 'FretFlow/web/assets/midnight.glb',
     'FretFlow/web/songs.js', 'FretFlow/web/board.js', 'FretFlow/web/assets/piano/60.mp3', 'FretFlow/web/assets/violin/69.mp3',
+    'FretFlow/web/drums.js', 'FretFlow/web/kit.js', 'FretFlow/web/paw.js', 'FretFlow/licenses/Big-Rusty-Drums.txt',
+    *[f'FretFlow/web/assets/drums/{k}{v}.mp3' for k in (36,38,41,42,46,48,49,51) for v in ('','-m')],
     'FretFlow/licenses/VSCO2-piano-violin.txt', 'FretFlow/release.json',
     'FretFlow/engine/analyze.py', 'FretFlow/models/guitar.onnx', 'FretFlow/models/notes.onnx',
     'FretFlow/runtime/python.exe', 'FretFlow/runtime/msvcp140.dll', 'FretFlow/runtime/msvcp140_1.dll',
